@@ -1258,10 +1258,29 @@ async def update_settings(settings: SettingsUpdate, request: Request):
             and not (settings_dict.get("integrity_helper_key") or "").strip()
         ):  # the saved key is only for the saved address
             raise HTTPException(status_code=400, detail="Enter the key for the new helper address.")
+    proxy_error = _proxy_problem(settings_dict.get("proxy"))
+    if proxy_error:  # keep the old proxy, still save everything else
+        settings_dict.pop("proxy")
     gui_manager.settings.update_settings(settings_dict)
     if helper_before != (stored.integrity_helper_url, stored.integrity_helper_key) and twitch_client:
         twitch_client._auth_state.reset_integrity_token()
-    return {"success": True, "settings": gui_manager.settings.get_settings()}
+    result = {"success": True, "settings": gui_manager.settings.get_settings()}
+    if proxy_error:
+        result["proxy_error"] = proxy_error
+    return result
+
+
+def _proxy_problem(value: str | None) -> str | None:
+    """Why a proxy URL can't work, or None. Twitch requests use aiohttp, which only speaks HTTP proxies."""
+    url = (value or "").strip()
+    if not url:
+        return None
+    scheme = url.split("://", 1)[0].lower() if "://" in url else ""
+    if scheme.startswith("socks"):
+        return "SOCKS proxies aren't supported. Use an HTTP or HTTPS proxy (http://host:port or http://user:pass@host:port)."
+    if scheme not in ("http", "https"):
+        return "The proxy URL must start with http:// or https://"
+    return None
 
 
 @app.post("/api/settings/verify-proxy")
@@ -1276,6 +1295,8 @@ async def verify_proxy(request: ProxyVerifyRequest):
     proxy_url = request.proxy.strip()
     if not proxy_url:
         return {"success": False, "message": "Proxy URL is empty"}
+    if problem := _proxy_problem(proxy_url):
+        return {"success": False, "message": problem}
     stored_proxy = (gui_manager.settings._settings.proxy or "") if gui_manager else ""
     if is_masked_proxy_url(proxy_url):
         # The dashboard shows the masked URL; test with the stored real one.

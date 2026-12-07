@@ -223,7 +223,6 @@
       "proxy_url_label": "Proxy-URL:",
       "set_proxy": "Proxy instellen",
       "verify_proxy": "Verifiëren",
-      "proxy_url_help": "Leeg laten om uit te schakelen. Ondersteunt HTTP/HTTPS/SOCKS.",
       "idle_watch": "Kijken bij inactiviteit",
       "idle_watch_help": "Kanalen om te kijken wanneer er geen drops beschikbaar zijn. Voeg toe in prioriteitsvolgorde.",
       "idle_auto_followed": "Automatisch: gevolgde kanalen gebruiken",

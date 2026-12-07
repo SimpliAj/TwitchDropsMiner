@@ -263,7 +263,6 @@
       "proxy_url_label": "URL proxy:",
       "set_proxy": "Nastavit proxy",
       "verify_proxy": "Ověřit",
-      "proxy_url_help": "Ponechte prázdné pro vypnutí. Podporuje HTTP/HTTPS/SOCKS.",
       "idle_watch": "Sledování v nečinnosti",
       "idle_watch_help": "Kanály ke sledování, když nejsou k dispozici žádné dropy. Přidejte v pořadí podle priority.",
       "idle_auto_followed": "Automaticky: použít sledované kanály",

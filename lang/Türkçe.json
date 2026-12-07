@@ -157,7 +157,6 @@
       "proxy_url_label": "Proxy URL'si:",
       "set_proxy": "Proxy Ayarla",
       "verify_proxy": "Doğrula",
-      "proxy_url_help": "Devre dışı bırakmak için boş bırakın. HTTP/HTTPS/SOCKS desteklenir.",
       "idle_watch": "Boştayken İzleme",
       "idle_watch_help": "Drop olmadığında izlenecek kanallar. Öncelik sırasına göre ekleyin.",
       "idle_auto_followed": "Otomatik: takip edilen kanalları kullan",

@@ -223,7 +223,6 @@
       "proxy_url_label": "プロキシURL：",
       "set_proxy": "プロキシを設定",
       "verify_proxy": "確認",
-      "proxy_url_help": "無効にするには空欄のままにしてください。HTTP/HTTPS/SOCKSに対応しています。",
       "idle_watch": "アイドル視聴",
       "idle_watch_help": "ドロップがない時に視聴するチャンネルです。優先順位順に追加してください。",
       "idle_auto_followed": "自動：フォロー中のチャンネルを使用",

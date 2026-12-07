@@ -183,7 +183,7 @@
       "proxy_url_label": "Proxy URL:",
       "set_proxy": "Set Proxy",
       "verify_proxy": "Verify",
-      "proxy_url_help": "Leave empty to disable. Supports HTTP/HTTPS/SOCKS.",
+      "proxy_url_help": "Leave empty to disable. HTTP/HTTPS proxies only (no SOCKS).",
       "idle_watch": "Idle Watch",
       "idle_watch_help": "Channels to watch when no drops are available. Add in priority order.",
       "idle_auto_followed": "Auto: use followed channels",
@@ -590,7 +590,11 @@
       "account_added": "Account \"{label}\" added, miner restarting for login..."
     },
     "analytics": {
-      "tabs": { "drops": "Drops", "cp": "Channel Points", "pred": "Predictions" },
+      "tabs": {
+        "drops": "Drops",
+        "cp": "Channel Points",
+        "pred": "Predictions"
+      },
       "stats_header": "Drop Statistics",
       "total_claims": "Total Claims",
       "games_label": "Games",

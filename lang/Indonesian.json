@@ -223,7 +223,6 @@
       "proxy_url_label": "URL Proxy:",
       "set_proxy": "Atur Proxy",
       "verify_proxy": "Verifikasi",
-      "proxy_url_help": "Biarkan kosong untuk menonaktifkan. Mendukung HTTP/HTTPS/SOCKS.",
       "idle_watch": "Tontonan Idle",
       "idle_watch_help": "Channel yang ditonton saat tidak ada drop tersedia. Tambahkan sesuai urutan prioritas.",
       "idle_auto_followed": "Otomatis: gunakan channel yang diikuti",

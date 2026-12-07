@@ -286,7 +286,7 @@
       "proxy_url_label": "Proxy-URL:",
       "set_proxy": "Proxy festlegen",
       "verify_proxy": "Überprüfen",
-      "proxy_url_help": "Leer lassen zum Deaktivieren. Unterstützt HTTP/HTTPS/SOCKS.",
+      "proxy_url_help": "Leer lassen zum Deaktivieren. Nur HTTP/HTTPS-Proxys (kein SOCKS).",
       "idle_watch": "Leerlauf-Beobachtung",
       "idle_watch_help": "Kanäle, die beobachtet werden, wenn keine Drops verfügbar sind. In Prioritätsreihenfolge hinzufügen.",
       "idle_auto_followed": "Automatisch: gefolgte Kanäle verwenden",
@@ -545,7 +545,11 @@
       "account_added": "Konto \"{label}\" hinzugefügt, Miner startet zur Anmeldung neu..."
     },
     "analytics": {
-      "tabs": { "drops": "Drops", "cp": "Kanalpunkte", "pred": "Vorhersagen" },
+      "tabs": {
+        "drops": "Drops",
+        "cp": "Kanalpunkte",
+        "pred": "Vorhersagen"
+      },
       "stats_header": "Drop-Statistiken",
       "total_claims": "Erhaltene Drops gesamt",
       "games_label": "Spiele",

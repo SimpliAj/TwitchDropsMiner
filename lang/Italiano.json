@@ -223,7 +223,6 @@
       "proxy_url_label": "URL Proxy:",
       "set_proxy": "Imposta Proxy",
       "verify_proxy": "Verifica",
-      "proxy_url_help": "Lascia vuoto per disattivare. Supporta HTTP/HTTPS/SOCKS.",
       "idle_watch": "Visione in Inattività",
       "idle_watch_help": "Canali da guardare quando non ci sono drop disponibili. Aggiungili in ordine di priorità.",
       "idle_auto_followed": "Auto: usa i canali seguiti",

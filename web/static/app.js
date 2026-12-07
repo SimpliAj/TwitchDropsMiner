@@ -3702,11 +3702,17 @@ async function _saveSettingsNow() {
     };
 
     try {
-        await fetch(API_BASE + '/api/settings', {
+        const resp = await fetch(API_BASE + '/api/settings', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(settings)
         });
+        const body = await resp.json().catch(() => ({}));
+        const proxyHelp = document.getElementById('settings-proxy-help');
+        if (proxyHelp) {
+            if (body.proxy_error) { proxyHelp.textContent = '⚠ ' + body.proxy_error; proxyHelp.style.color = '#E5484D'; }
+            else if (proxyHelp.style.color) { proxyHelp.style.color = ''; proxyHelp.textContent = tr('gui.settings.proxy_url_help', 'Leave empty to disable. HTTP/HTTPS proxies only (no SOCKS).'); }
+        }
         console.log('Settings saved automatically');
     } catch (error) {
         console.error('Failed to save settings:', error);

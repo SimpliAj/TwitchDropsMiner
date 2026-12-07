@@ -224,7 +224,6 @@
       "proxy_url_label": "Adres URL proxy:",
       "set_proxy": "Ustaw proxy",
       "verify_proxy": "Zweryfikuj",
-      "proxy_url_help": "Pozostaw puste, aby wyłączyć. Obsługuje HTTP/HTTPS/SOCKS.",
       "idle_watch": "Oglądanie w bezczynności",
       "idle_watch_help": "Kanały do oglądania, gdy brak dostępnych dropów. Dodawaj w kolejności priorytetu.",
       "idle_auto_followed": "Automatycznie: użyj obserwowanych kanałów",

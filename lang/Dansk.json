@@ -220,7 +220,6 @@
       "proxy_url_label": "Proxy-URL:",
       "set_proxy": "Angiv proxy",
       "verify_proxy": "Bekræft",
-      "proxy_url_help": "Lad stå tomt for at deaktivere. Understøtter HTTP/HTTPS/SOCKS.",
       "idle_watch": "Se ved inaktivitet",
       "idle_watch_help": "Kanaler at se, når der ikke er drops tilgængelige. Tilføj i prioriteret rækkefølge.",
       "idle_auto_followed": "Automatisk: brug fulgte kanaler",

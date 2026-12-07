@@ -223,7 +223,6 @@
       "proxy_url_label": "URL proxy:",
       "set_proxy": "Setați proxy",
       "verify_proxy": "Verificați",
-      "proxy_url_help": "Lăsați gol pentru a dezactiva. Sunt acceptate HTTP/HTTPS/SOCKS.",
       "idle_watch": "Vizionare în așteptare",
       "idle_watch_help": "Canale de urmărit atunci când nu sunt disponibile drops. Adăugați în ordinea priorității.",
       "idle_auto_followed": "Automat: utilizează canalele urmărite",

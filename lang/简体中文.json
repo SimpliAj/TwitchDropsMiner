@@ -220,7 +220,6 @@
       "proxy_url_label": "代理地址：",
       "set_proxy": "设置代理",
       "verify_proxy": "验证",
-      "proxy_url_help": "留空则禁用。支持 HTTP/HTTPS/SOCKS。",
       "idle_watch": "空闲观看",
       "idle_watch_help": "无掉宝可用时观看的频道，请按优先级顺序添加。",
       "idle_auto_followed": "自动：使用已关注频道",

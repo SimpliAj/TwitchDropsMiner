@@ -220,7 +220,6 @@
       "proxy_url_label": "URL del Proxy:",
       "set_proxy": "Establecer Proxy",
       "verify_proxy": "Verificar",
-      "proxy_url_help": "Deja vacío para desactivar. Compatible con HTTP/HTTPS/SOCKS.",
       "idle_watch": "Vigilancia en Reposo",
       "idle_watch_help": "Canales a vigilar cuando no hay drops disponibles. Añádelos en orden de prioridad.",
       "idle_auto_followed": "Automático: usar canales seguidos",
