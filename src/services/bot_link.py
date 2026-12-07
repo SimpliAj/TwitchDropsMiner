@@ -27,6 +27,7 @@ ALLOWED_COMMANDS = {
     ("POST", "/api/resume"),
     ("POST", "/api/idle-watch/switch"),
     ("POST", "/api/daily-points"),
+    ("POST", "/api/self-update"),  # "Update now" in the bot's update DM (official release / own git remote only)
 }
 
 _task: asyncio.Task | None = None
@@ -161,6 +162,13 @@ async def _execute(local, cmd: dict) -> dict:
         logger.warning("bot_link: refused command %s %s", method, path)
         return {"id": cmd.get("id"), "ok": False, "status": 403}
     try:
+        if path == "/api/self-update":
+            # the endpoint only answers browser sessions; the owner's "Update now" in Discord runs the same update
+            from src.web.app import run_self_update  # noqa: PLC0415
+
+            logger.info("bot_link: update requested from Discord")
+            result = await run_self_update()
+            return {"id": cmd.get("id"), "ok": bool(result.get("success")), "status": 200 if result.get("success") else 409}
         resp = await local.request(method, path, json=cmd.get("body") or {})
         return {"id": cmd.get("id"), "ok": resp.status_code < 400, "status": resp.status_code}
     except Exception as e:

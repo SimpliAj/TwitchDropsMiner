@@ -120,3 +120,17 @@ def test_sibling_lookup_on_desktop_uses_neighbour_folders(tmp_path, monkeypatch)
     monkeypatch.setattr(bot_link, "DATA_DIR", copy)
     monkeypatch.setattr(bot_link, "STATE_FILE", copy / "bot_link.json")
     assert bot_link._sibling_secret() == "m"
+
+
+def test_update_command_runs_the_update_core(monkeypatch):
+    import asyncio
+    from unittest.mock import AsyncMock
+
+    from src.services import bot_link
+    from src.web import app as web_app
+
+    core = AsyncMock(return_value={"success": True, "frozen": True})
+    monkeypatch.setattr(web_app, "run_self_update", core)
+    result = asyncio.run(bot_link._execute(None, {"id": "x", "method": "POST", "path": "/api/self-update"}))
+    assert result == {"id": "x", "ok": True, "status": 200}
+    core.assert_awaited_once()

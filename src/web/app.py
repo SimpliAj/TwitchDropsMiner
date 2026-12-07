@@ -1744,6 +1744,14 @@ async def update_status():
 @app.post("/api/self-update")
 async def self_update(request: Request):
     """Pull latest code from GitHub and restart — detects Docker vs PM2"""
+    if not _is_docker():
+        _browser_session_only(request, "Updates")
+    return await run_self_update()
+
+
+async def run_self_update() -> dict:
+    """The update itself, for the dashboard and for the Discord bot's "Update now" (relay).
+    Only ever installs the official release (checksum-verified) or the repo's own git remote."""
     import subprocess
 
     if _is_docker():
@@ -1762,7 +1770,6 @@ async def self_update(request: Request):
         }
 
     if IS_FROZEN:
-        _browser_session_only(request, "Updates")
         try:
             target, parent = updater.ensure_ready()
         except updater.UpdateError as exc:
@@ -1778,7 +1785,6 @@ async def self_update(request: Request):
         _update_task.append(asyncio.create_task(updater.run_update(target, parent, stop_parallel_copies)))
         return {"success": True, "frozen": True, "updating": True}
 
-    _browser_session_only(request, "Updates")
     if _install_type() == "manual":
         return {
             "success": False,

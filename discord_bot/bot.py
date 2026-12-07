@@ -261,7 +261,7 @@ def success_embed(description: str) -> discord.Embed:
 # --- Relay: TDM instances behind NAT push their data to us (see relay_protocol.md) ---
 RELAY_PATHS = ("/api/status", "/api/stats", "/api/idle-watch/status", "/api/wanted-items",
                "/api/campaigns", "/api/drops-history", "/api/predictions")
-RELAY_COMMANDS = ("/api/pause", "/api/resume", "/api/idle-watch/switch", "/api/daily-points")
+RELAY_COMMANDS = ("/api/pause", "/api/resume", "/api/idle-watch/switch", "/api/daily-points", "/api/self-update")
 RELAY_FRESH = 120  # seconds since last push for a relay instance to count as online
 RELAY_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 RELAY_PENDING: dict[str, dict] = {}  # code -> {secret_hash, name, expires}
@@ -446,7 +446,12 @@ async def _miner_version(session: aiohttp.ClientSession, pairing: dict) -> str |
         return None
 
 
-def update_dm_view(latest: str, miners: list[tuple[str, str]], notes_url: str) -> discord.ui.LayoutView:
+UPDATE_BUTTON_PREFIX = "tdmupdate:"
+
+
+def update_dm_view(
+    latest: str, miners: list[tuple[str, str]], notes_url: str, relay_names: list[str] | None = None
+) -> discord.ui.LayoutView:
     box = discord.ui.Container(accent_colour=COLOR_TWITCH)
     box.add_item(discord.ui.TextDisplay(f"## ⬆️ TwitchDropsMiner {latest} is out"))
     lines = "\n".join(f"• **{discord.utils.escape_markdown(n)}** runs {discord.utils.escape_markdown(v)}" for n, v in miners)
@@ -454,11 +459,20 @@ def update_dm_view(latest: str, miners: list[tuple[str, str]], notes_url: str) -
         f"{lines}\n\nUpdate from the dashboard: the update window opens by itself, or click the version in the footer. "
         "Docker: `docker compose pull && docker compose up -d`."
     ))
-    box.add_item(discord.ui.ActionRow(
+    buttons = [
+        discord.ui.Button(label=f"Update {n}" if len(relay_names or []) > 1 else "Update now", emoji="⬆️",
+                          style=discord.ButtonStyle.success, custom_id=f"{UPDATE_BUTTON_PREFIX}{n}"[:100])
+        for n in (relay_names or [])[:3]
+    ]
+    buttons += [
         discord.ui.Button(label="What's new", url=notes_url, emoji="📋"),
         discord.ui.Button(label="Download", url=f"{GITHUB_URL}/releases/latest", emoji="⬇️"),
+    ]
+    box.add_item(discord.ui.ActionRow(*buttons))
+    box.add_item(discord.ui.TextDisplay(
+        "-# Update now works for miners linked with Connect Discord (Windows/macOS app or git install). "
+        "You get this once per release. Run /unlink to stop all bot messages."
     ))
-    box.add_item(discord.ui.TextDisplay("-# You get this once per release. Run /unlink to stop all bot messages."))
     view = discord.ui.LayoutView()
     view.add_item(box)
     return view
@@ -970,7 +984,8 @@ class TwitchDropsBot(discord.Client):
                     try:
                         user = self.get_user(int(uid)) or await self.fetch_user(int(uid))
                         await user.send(view=update_dm_view(
-                            latest, [(n, v) for n, v, _ in outdated], release.get("html_url") or f"{GITHUB_URL}/releases/latest"
+                            latest, [(n, v) for n, v, _ in outdated], release.get("html_url") or f"{GITHUB_URL}/releases/latest",
+                            [n for n, _, p in outdated if str(p.get("url", "")).startswith("relay://")],
                         ))
                     except Exception as e:
                         log.info("Update DM to %s not delivered: %s", uid, type(e).__name__)
@@ -988,6 +1003,26 @@ class TwitchDropsBot(discord.Client):
     async def _before_update_dm(self):
         await self.wait_until_ready()
         await asyncio.sleep(600)  # let relay miners check in after a bot restart first
+
+    async def on_interaction(self, interaction: discord.Interaction):
+        """'Update now' from an update DM: queue the update on the owner's relay miner."""
+        custom_id = (interaction.data or {}).get("custom_id", "") if interaction.type == discord.InteractionType.component else ""
+        if not custom_id.startswith(UPDATE_BUTTON_PREFIX):
+            return
+        name = custom_id[len(UPDATE_BUTTON_PREFIX):]
+        pairing = (self.users_data.get(str(interaction.user.id)) or {}).get(name)  # only the clicking user's own miners
+        if not isinstance(pairing, dict) or not str(pairing.get("url", "")).startswith("relay://"):
+            await interaction.response.send_message("This miner isn't linked to you (or not via Connect Discord).", ephemeral=True)
+            return
+        try:
+            await api_post(None, pairing["url"], "", "/api/self-update")
+        except Exception:
+            await interaction.response.send_message("That miner is offline right now. Try again when it's running.", ephemeral=True)
+            return
+        await interaction.response.send_message(
+            f"⬆️ Update sent to **{discord.utils.escape_markdown(name)}**. It installs on its next check-in (a few seconds) "
+            "and restarts. Docker and zip installs can't update themselves; they get no change.", ephemeral=True,
+        )
 
     async def setup_hook(self):
         self.users_data = load_pairings()
