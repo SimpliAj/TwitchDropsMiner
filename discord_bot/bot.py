@@ -384,6 +384,8 @@ async def relay_push(request: web.Request) -> web.Response:
         if k in RELAY_PATHS and (entry["linked"] or k in ("/api/status", "/api/stats", "/api/idle-watch/status")):
             entry["data"][k] = v
     entry["last_push"] = now
+    if isinstance(body.get("version"), str) and len(body["version"]) <= 20:
+        entry["version"] = body["version"]
     cmds, entry["commands"] = entry["commands"], []
     # ask for the big keys right away after /link or a bot restart instead of waiting for TDM's 5 min cycle
     need_full = entry["linked"] and any(k not in entry["data"] for k in RELAY_PATHS)
@@ -421,6 +423,44 @@ async def relay_pair_sibling(request: web.Request) -> web.Response:
     save_pairings(client.users_data)
     asyncio.create_task(_tell_owner_sibling(owner, name))
     return web.json_response({"secret": new_secret, "name": name})
+
+
+def _version_tuple(v: str) -> tuple[int, ...]:
+    try:
+        return tuple(int(x) for x in v.strip().lstrip("v").split(".")[:3])
+    except ValueError:
+        return ()
+
+
+async def _miner_version(session: aiohttp.ClientSession, pairing: dict) -> str | None:
+    """The TDM version a linked miner runs, or None when unknown/unreachable."""
+    url = str(pairing.get("url", ""))
+    if url.startswith("relay://"):
+        entry = RELAY.get(url[8:])
+        return entry.get("version") if entry else None
+    try:
+        data = await api_get(session, url, pairing.get("token", ""), "/api/version")
+        return data.get("current_version") if isinstance(data, dict) else None
+    except Exception:
+        return None
+
+
+def update_dm_view(latest: str, miners: list[tuple[str, str]], notes_url: str) -> discord.ui.LayoutView:
+    box = discord.ui.Container(accent_colour=COLOR_TWITCH)
+    box.add_item(discord.ui.TextDisplay(f"## ⬆️ TwitchDropsMiner {latest} is out"))
+    lines = "\n".join(f"• **{discord.utils.escape_markdown(n)}** runs {discord.utils.escape_markdown(v)}" for n, v in miners)
+    box.add_item(discord.ui.TextDisplay(
+        f"{lines}\n\nUpdate from the dashboard: the update window opens by itself, or click the version in the footer. "
+        "Docker: `docker compose pull && docker compose up -d`."
+    ))
+    box.add_item(discord.ui.ActionRow(
+        discord.ui.Button(label="What's new", url=notes_url, emoji="📋"),
+        discord.ui.Button(label="Download", url=f"{GITHUB_URL}/releases/latest", emoji="⬇️"),
+    ))
+    box.add_item(discord.ui.TextDisplay("-# You get this once per release. Run /unlink to stop all bot messages."))
+    view = discord.ui.LayoutView()
+    view.add_item(box)
+    return view
 
 
 async def _tell_owner_sibling(uid: str, name: str) -> None:
@@ -901,6 +941,50 @@ class TwitchDropsBot(discord.Client):
             strategy_counter.most_common(1)[0][0] if strategy_counter else None, extra,
         )
 
+    @tasks.loop(hours=6)
+    async def update_dm_task(self):
+        """DM owners once per release when a linked miner runs an older version."""
+        try:
+            async with aiohttp.ClientSession() as session:
+                async with session.get(
+                    "https://api.github.com/repos/SimpliAj/twitchdropsminer/releases/latest",
+                    timeout=aiohttp.ClientTimeout(total=15),
+                ) as resp:
+                    release = await resp.json() if resp.status == 200 else {}
+                latest = str(release.get("tag_name", "")).lstrip("v")
+                if not _version_tuple(latest):
+                    return
+                changed = False
+                for uid, pairings in list(self.users_data.items()):
+                    outdated = []
+                    for name, pairing in (pairings or {}).items():
+                        if not isinstance(pairing, dict) or pairing.get("update_dm_for") == latest:
+                            continue
+                        version = await _miner_version(session, pairing)
+                        if version and _version_tuple(version) and _version_tuple(version) < _version_tuple(latest):
+                            outdated.append((name, version, pairing))
+                    if not outdated:
+                        continue
+                    try:
+                        user = self.get_user(int(uid)) or await self.fetch_user(int(uid))
+                        await user.send(view=update_dm_view(
+                            latest, [(n, v) for n, v, _ in outdated], release.get("html_url") or f"{GITHUB_URL}/releases/latest"
+                        ))
+                    except Exception as e:
+                        log.info("Update DM to %s not delivered: %s", uid, type(e).__name__)
+                    for _, _, pairing in outdated:  # once per release, delivered or not (no retry spam)
+                        pairing["update_dm_for"] = latest
+                    changed = True
+                if changed:
+                    save_pairings(self.users_data)
+        except Exception as e:
+            log.warning("Update DM check failed: %s", e)
+
+    @update_dm_task.before_loop
+    async def _before_update_dm(self):
+        await self.wait_until_ready()
+        await asyncio.sleep(600)  # let relay miners check in after a bot restart first
+
     async def setup_hook(self):
         self.users_data = load_pairings()
         relay_rebuild(self.users_data)
@@ -914,6 +998,7 @@ class TwitchDropsBot(discord.Client):
         await self.tree.sync()
         log.info("Slash commands synced globally")
         self.poll_task.start()
+        self.update_dm_task.start()
 
     async def _start_relay(self, port: int) -> web.AppRunner:
         self._relay_runner = web.AppRunner(make_relay_app(), access_log=None)
