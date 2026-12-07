@@ -428,7 +428,7 @@ async def relay_pair_sibling(request: web.Request) -> web.Response:
 def _version_tuple(v: str) -> tuple[int, ...]:
     try:
         return tuple(int(x) for x in v.strip().lstrip("v").split(".")[:3])
-    except ValueError:
+    except (ValueError, AttributeError, TypeError):
         return ()
 
 
@@ -440,7 +440,8 @@ async def _miner_version(session: aiohttp.ClientSession, pairing: dict) -> str |
         return entry.get("version") if entry else None
     try:
         data = await api_get(session, url, pairing.get("token", ""), "/api/version")
-        return data.get("current_version") if isinstance(data, dict) else None
+        v = data.get("current_version") if isinstance(data, dict) else None
+        return v if isinstance(v, str) and len(v) <= 20 else None  # comes from someone else's dashboard
     except Exception:
         return None
 
@@ -956,6 +957,7 @@ class TwitchDropsBot(discord.Client):
                     return
                 changed = False
                 for uid, pairings in list(self.users_data.items()):
+                  try:  # one odd miner must not stop the check for everyone
                     outdated = []
                     for name, pairing in (pairings or {}).items():
                         if not isinstance(pairing, dict) or pairing.get("update_dm_for") == latest:
@@ -975,6 +977,8 @@ class TwitchDropsBot(discord.Client):
                     for _, _, pairing in outdated:  # once per release, delivered or not (no retry spam)
                         pairing["update_dm_for"] = latest
                     changed = True
+                  except Exception as e:
+                    log.warning("Update DM check skipped %s: %s", uid, type(e).__name__)
                 if changed:
                     save_pairings(self.users_data)
         except Exception as e:
