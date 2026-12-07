@@ -328,11 +328,19 @@
                             </fieldset>
                         </div>
                     </div>
+                    <button type="button" id="inventory-mining-btn" class="small-btn inv-filter-btn inv-mining-btn" aria-pressed="false" title="Show only the campaign being mined and the ones queued next" data-i18n-title="gui.inventory.now_mining_title">
+                        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>
+                        <span class="inv-mining-label" data-i18n="gui.inventory.now_mining">Now mining</span>
+                    </button>
                     <label class="inv-view-toggle" title="Show campaigns as compact horizontal rows instead of cards" data-i18n-title="gui.inventory.filters.list_view_title">
                         <input type="checkbox" id="inventory-list-view" aria-label="List View" data-i18n-aria-label="gui.inventory.filters.list_view" />
                         <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>
                     </label>
                 </div>
+                <p class="inv-mining-hint" id="inventory-mining-hint" hidden>
+                    <span data-i18n="gui.inventory.now_mining_hint">Showing what's being mined</span> ·
+                    <button type="button" id="inventory-mining-off" data-i18n="gui.inventory.now_mining_show_all">Show all</button>
+                </p>
                 <div class="game-tags-display" id="selected-game-tags">
                     <!-- Selected game tags will appear here -->
                 </div>
@@ -547,6 +555,16 @@
                                         <small class="help-text-inline" id="settings-cp-autoclaim-help">Automatically claims the bonus chest when it appears on watched channels.</small>
                                     </section>
                                     <section class="settings-section">
+                                        <h2 data-i18n="gui.settings.points_goals_header">🎯 Points Goals</h2>
+                                        <p class="help-text" data-i18n="gui.settings.points_goals_help">Get notified once when a channel's points balance reaches your goal.</p>
+                                        <div id="points-goals-list" class="points-goals-list"></div>
+                                        <div class="points-goals-add">
+                                            <input type="text" id="goal-channel-input" class="settings-input" maxlength="25" placeholder="Channel name..." data-i18n-placeholder="gui.settings.predictions.channel_placeholder" aria-label="Channel name">
+                                            <input type="number" id="goal-points-input" class="settings-input" min="1" max="100000000" placeholder="Points" data-i18n-placeholder="gui.settings.points_goals_points" aria-label="Points">
+                                            <button type="button" class="secondary-btn" onclick="addPointsGoal()" data-i18n="gui.common.add">Add</button>
+                                        </div>
+                                    </section>
+                                    <section class="settings-section">
                                         <h2 data-i18n="gui.settings.predictions.header">🎯 Auto-Bet</h2>
                                         <p class="help-text" data-i18n="gui.settings.predictions.help">Automatically bet channel points on predictions.</p>
                                         <label class="toggle-label" style="margin-bottom:8px;">
@@ -615,6 +633,10 @@
                                         <label style="display:flex;align-items:center;gap:8px;margin-bottom:8px;">
                                             <input type="checkbox" id="campaign-alerts-toggle">
                                             <span id="settings-campaign-alerts-label">Campaign End Alerts (24h warning)</span>
+                                        </label>
+                                        <label style="display:flex;align-items:center;gap:8px;margin-bottom:8px;">
+                                            <input type="checkbox" id="notify-game-complete-toggle" onchange="saveSettings()">
+                                            <span data-i18n="gui.settings.notify_game_complete">Tell me when a game has no more watchable drops</span>
                                         </label>
                                     </section>
 
@@ -871,6 +893,7 @@
                                         <div class="system-card danger">
                                             <h3 id="system-restart-header">Restart</h3>
                                             <p id="system-restart-desc">Stop the miner process. PM2 will restart it automatically.</p>
+                                            <p id="system-last-restart" class="help-text-inline"></p>
                                             <button id="system-restart-btn" class="btn-danger">Restart Miner</button>
                                         </div>
                 </div>

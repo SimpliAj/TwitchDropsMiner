@@ -29,6 +29,7 @@ An independently maintained fork of [rangermix/TwitchDropsMiner](https://github.
 - 💾 **Backup / Restore** — export and import all accounts and settings in **Settings → System** ([details](../../wiki/Backup-Restore))
 - 🚫 **Fine-grained filters** — blacklist drop names or drop IDs, ignore single campaigns, or blacklist a whole game (also its future campaigns) right from its Inventory card
 - 🤖 **Discord** — a bot with live embeds and slash commands, or plain webhooks
+- 🔔 **Heads-ups** — a message when a game has no more watchable drops, channel points goals, and the reason of the last restart in **Settings → System**
 - 🐳 **Docker-ready** — multi-arch images (`amd64`, `arm64`)
 
 ---

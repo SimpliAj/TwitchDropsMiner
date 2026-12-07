@@ -86,6 +86,8 @@ default_settings = {
     "discord_webhook_mentions": "",
     "discord_webhook_health": "",
     "irc_mention_notify": True,
+    "notify_game_complete": True,
+    "points_goals": [],
     "make_predictions": False,
     "bet_strategy": "SMART",
     "bet_percentage": 5,
@@ -141,6 +143,8 @@ class Settings:
     discord_webhook_mentions: str
     discord_webhook_health: str
     irc_mention_notify: bool
+    notify_game_complete: bool
+    points_goals: list[dict]
     make_predictions: bool
     bet_strategy: str
     bet_percentage: int

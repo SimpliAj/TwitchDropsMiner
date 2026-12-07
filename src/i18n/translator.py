@@ -169,6 +169,11 @@ class GUIInventoryOptional(TypedDict, total=False):
     sub_only: str
     sub_only_title: str
     reward_grants: str
+    now_mining: str
+    now_mining_title: str
+    now_mining_hint: str
+    now_mining_show_all: str
+    now_mining_none: str
 
 
 class GUIInventory(GUIInventoryOptional):
@@ -212,6 +217,21 @@ class GUISettingsOptional(TypedDict, total=False):
     English text it carries as the fallback."""
     auto_add_linked: str
     auto_prioritize: str
+    notify_game_complete: str
+    points_goals_header: str
+    points_goals_help: str
+    points_goals_points: str
+    points_goals_reached: str
+    points_goals_reset: str
+    points_goals_remove: str
+    last_restart: str
+    last_restart_none: str
+    restart_reason_stall: str
+    restart_reason_memory: str
+    restart_reason_low_system_memory: str
+    restart_reason_update: str
+    restart_reason_settings: str
+    restart_reason_manual: str
     prefer_small_streamers: str
     prefer_small_streamers_help: str
     blacklist_ids_placeholder: str

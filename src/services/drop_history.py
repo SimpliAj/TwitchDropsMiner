@@ -146,6 +146,9 @@ def finalize_drop_claim(twitch: Twitch, campaign: DropsCampaign, drop: TimedDrop
             {"name": "Reward", "value": drop.rewards_text(), "inline": False},
         ],
     })
+    from src.services.game_complete import game_complete
+
+    game_complete.check(twitch, campaign)
 
 
 def record_reward_grant(campaign: DropsCampaign, drop: TimedDrop, number: int) -> bool:
@@ -204,6 +207,12 @@ def notify_manual_claim(twitch: Twitch, campaign: DropsCampaign, drop: TimedDrop
 
 
 def _send_drop_webhook(twitch: Twitch, drop: TimedDrop, embed: dict) -> None:
+    if drop.benefits and drop.benefits[0].image_url:
+        embed["thumbnail"] = {"url": drop.benefits[0].image_url}
+    _post_embed(twitch, embed)
+
+
+def _post_embed(twitch: Twitch, embed: dict) -> None:
     webhook_url = twitch.settings.discord_webhook_drops
     if not webhook_url:
         return
@@ -213,11 +222,18 @@ def _send_drop_webhook(twitch: Twitch, drop: TimedDrop, embed: dict) -> None:
         _acct = ""
     if _acct:
         embed["footer"] = {"text": f"Account: {_acct}"}
-    if drop.benefits and drop.benefits[0].image_url:
-        embed["thumbnail"] = {"url": drop.benefits[0].image_url}
     asyncio.create_task(
         twitch._message_handler_service._send_discord_webhook(webhook_url, {"embeds": [embed]})
     )
+
+
+def send_notice(twitch: Twitch, text: str) -> None:
+    """A plain message through the claim channels: the drops webhook and, if enabled, browser push."""
+    logger.info(text)
+    _post_embed(twitch, {"title": text, "color": 0x2ECC71})
+    from src.web.app import sio
+
+    asyncio.create_task(sio.emit("notification", {"title": text, "message": ""}))
 
 
 def get_total_claims(account_dir=None) -> int:

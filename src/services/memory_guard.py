@@ -19,6 +19,8 @@ import sys
 import tracemalloc
 from collections.abc import Callable
 
+from src.services import restart_reason
+
 
 logger = logging.getLogger("TwitchDrops")
 
@@ -157,6 +159,7 @@ async def run(
                 f"System memory nearly gone ({free >> 20} MB left, miner uses {rss >> 20} MB); restarting the miner"
             )
             faulthandler.cancel_dump_traceback_later()
+            restart_reason.record("low_system_memory", f"{free >> 20} MB left, miner used {rss >> 20} MB")
             restart()
             return
         if rss > limit:
@@ -166,5 +169,6 @@ async def run(
                     logger.warning(f"[memory] {stat.size >> 20} MB in {stat.count} blocks: {stat.traceback.format()[-1].strip()}")
             logger.warning(f"Memory use reached {rss >> 20} MB (limit {limit >> 20} MB); restarting the miner")
             faulthandler.cancel_dump_traceback_later()
+            restart_reason.record("memory", f"{rss >> 20} MB used, limit {limit >> 20} MB")
             restart()
             return

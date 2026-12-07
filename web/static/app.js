@@ -1221,6 +1221,7 @@ function updateDropProgress(data) {
 
     // Update state with new data
     state.currentDrop = data;
+    if (isNewDrop && nowMiningOnly) renderInventory();
 
     document.getElementById('no-drop-message').style.display = 'none';
     document.getElementById('drop-info').style.display = 'block';
@@ -1351,6 +1352,7 @@ function updateRemainingTime(seconds) {
 
 function clearDropProgress() {
     state.currentDrop = null;
+    if (nowMiningOnly) renderInventory();
 
     // Cancel any active countdown timer
     if (state.countdownTimer !== null) {
@@ -1848,8 +1850,27 @@ function sortCampaigns(list) {
     return [...list].sort((a, b) => (campaignIsMined(b) - campaignIsMined(a)) || key(a) - key(b));
 }
 
+// "Now mining": only the campaign being mined and the ones in the Wanted Drop Queue.
+let nowMiningOnly = false;
+try { nowMiningOnly = localStorage.getItem('tdm_inventory_now_mining') === '1'; } catch (e) { /* storage blocked */ }
+
+function miningCampaignIds() {
+    const ids = new Set(_wantedTree.flatMap(g => g.campaigns.map(c => c.id)));
+    if (state.currentDrop?.campaign_id) ids.add(state.currentDrop.campaign_id);
+    return ids;
+}
+
+function setNowMining(on) {
+    nowMiningOnly = on;
+    try { localStorage.setItem('tdm_inventory_now_mining', on ? '1' : '0'); } catch (e) { /* storage blocked */ }
+    renderInventory();
+}
+
 function renderInventory() {
     refreshTitleBadge();
+    document.getElementById('inventory-mining-btn')?.setAttribute('aria-pressed', String(nowMiningOnly));
+    const miningHint = document.getElementById('inventory-mining-hint');
+    if (miningHint) miningHint.hidden = !nowMiningOnly;
     renderManualClaims();
     const container = document.getElementById('inventory-grid');
     container.innerHTML = '';
@@ -1860,7 +1881,9 @@ function renderInventory() {
 
     // Apply filters
     const filters = getInventoryFilters();
-    const campaigns = sortCampaigns(allCampaigns.filter(campaign => campaignMatchesFilters(campaign, filters)));
+    const miningIds = nowMiningOnly ? miningCampaignIds() : null;
+    const campaigns = sortCampaigns(allCampaigns.filter(campaign =>
+        miningIds ? miningIds.has(campaign.id) : campaignMatchesFilters(campaign, filters)));
 
     if (allCampaigns.length === 0) {
         const emptyMsg = t.gui?.inventory?.no_campaigns || 'No campaigns loaded yet...';
@@ -1869,7 +1892,9 @@ function renderInventory() {
     }
 
     if (campaigns.length === 0) {
-        const filteredMsg = t.gui?.inventory?.no_campaigns_filtered || 'No campaigns match the current filters.';
+        const filteredMsg = nowMiningOnly
+            ? (t.gui?.inventory?.now_mining_none || 'Nothing is being mined right now.')
+            : (t.gui?.inventory?.no_campaigns_filtered || 'No campaigns match the current filters.');
         container.replaceChildren(makeElement('p', { class: 'empty-message' }, filteredMsg));
         return;
     }
@@ -2411,6 +2436,9 @@ function updateSettingsUI(settings) {
     const betDelay = document.getElementById('set-bet-delay');
     if (betDelay) betDelay.value = settings.bet_delay_seconds ?? 30;
     renderPredChannels(settings.prediction_channels || []);
+    renderPointsGoals(settings.points_goals || []);
+    const gameCompleteToggle = document.getElementById('notify-game-complete-toggle');
+    if (gameCompleteToggle) gameCompleteToggle.checked = settings.notify_game_complete !== false;
     loadChannelOverrides(settings.channel_strategies || {});
 
     // Re-render inventory to apply filters
@@ -3416,7 +3444,47 @@ function addPredChannel() {
     saveSettings();
 }
 
+const MAX_POINTS_GOALS = 20;
+
+function renderPointsGoals(goals) {
+    const list = document.getElementById('points-goals-list');
+    if (!list) return;
+    list.replaceChildren(...goals.map(goal => makeElement('div', { class: 'points-goal' }, '', row => {
+        row.appendChild(makeElement('span', { class: 'points-goal-channel' }, goal.channel));
+        row.appendChild(makeElement('span', { class: 'points-goal-target' }, goal.points.toLocaleString()));
+        if (goal.reached) {
+            row.appendChild(makeElement('span', { class: 'points-goal-state' }, tr('gui.settings.points_goals_reached', 'reached ✓')));
+            row.appendChild(makeElement('button', { type: 'button', class: 'small-btn' }, tr('gui.settings.points_goals_reset', 'Reset'), btn =>
+                btn.addEventListener('click', () => setPointsGoals(
+                    (state.settings.points_goals || []).map(g => g.channel === goal.channel ? { ...g, reached: false } : g)))));
+        }
+        row.appendChild(makeElement('button', { type: 'button', class: 'small-btn', title: tr('gui.settings.points_goals_remove', 'Remove') }, '×', btn =>
+            btn.addEventListener('click', () => setPointsGoals(
+                (state.settings.points_goals || []).filter(g => g.channel !== goal.channel)))));
+    })));
+}
+
+function setPointsGoals(goals) {
+    state.settings.points_goals = goals;
+    renderPointsGoals(goals);
+    saveSettingsPatch({ points_goals: goals });
+}
+
+function addPointsGoal() {
+    const channelInput = document.getElementById('goal-channel-input');
+    const pointsInput = document.getElementById('goal-points-input');
+    const channel = channelInput.value.trim().toLowerCase();
+    const points = parseInt(pointsInput.value, 10);
+    if (!/^[a-z0-9_]{1,25}$/.test(channel) || !(points >= 1 && points <= 100000000)) return;
+    const goals = (state.settings.points_goals || []).filter(g => g.channel !== channel);
+    if (goals.length >= MAX_POINTS_GOALS) return;
+    setPointsGoals([...goals, { channel, points, reached: false }]);
+    channelInput.value = '';
+    pointsInput.value = '';
+}
+
 document.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && ['goal-channel-input', 'goal-points-input'].includes(document.activeElement?.id)) addPointsGoal();
     if (e.key === 'Enter' && document.activeElement?.id === 'pred-channel-input') addPredChannel();
     if (e.key === 'Enter' && document.activeElement?.id === 'co-channel-input') addChannelOverride();
 });
@@ -3698,6 +3766,7 @@ async function _saveSettingsNow() {
         bet_minimum_points: parseInt(document.getElementById('set-bet-min')?.value) || 1000,
         bet_delay_seconds: parseInt(document.getElementById('set-bet-delay')?.value) || 30,
         prediction_channels: getPredChannels(),
+        notify_game_complete: document.getElementById('notify-game-complete-toggle')?.checked ?? true,
         channel_strategies: getChannelStrategies(),
     };
 
@@ -3717,6 +3786,28 @@ async function _saveSettingsNow() {
     } catch (error) {
         console.error('Failed to save settings:', error);
     }
+}
+
+async function loadLastRestart() {
+    const el = document.getElementById('system-last-restart');
+    if (!el) return;
+    let data = {};
+    try { data = await (await fetch(API_BASE + '/api/last-restart')).json(); } catch (e) { /* offline */ }
+    if (!data.at || !data.reason) {
+        el.textContent = tr('gui.settings.last_restart_none', 'No unexpected restart recorded');
+        return;
+    }
+    const minutes = Math.round((new Date(data.at) - Date.now()) / 60000);
+    const [value, unit] = Math.abs(minutes) < 60 ? [minutes, 'minute']
+        : Math.abs(minutes) < 1440 ? [Math.round(minutes / 60), 'hour'] : [Math.round(minutes / 1440), 'day'];
+    const when = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' }).format(value, unit);
+    const reasons = {
+        stall: 'mining stalled', memory: 'memory limit reached', low_system_memory: 'system memory nearly gone',
+        update: 'update', settings: 'settings change', manual: 'manual restart',
+    };
+    const reason = tr('gui.settings.restart_reason_' + data.reason, reasons[data.reason] || data.reason);
+    const detail = data.detail ? ` (${data.detail})` : '';
+    el.textContent = tr('gui.settings.last_restart', 'Last restart: {when} — {reason}', { when, reason }) + detail;
 }
 
 async function loadPushConfig() {
@@ -5174,6 +5265,7 @@ function switchTab(tabName) {
         }
         fetch(API_BASE + '/api/pair/status').then(r => r.json()).then(d => updateBotPairedUI(d.paired)).catch(() => {});
         loadPushConfig();
+        loadLastRestart();
         loadAccounts();
         loadInstances();
     }
@@ -5516,6 +5608,8 @@ document.addEventListener('DOMContentLoaded', () => {
         state.settings.prefer_small_streamers = e.target.checked;
         saveSettings();
     });
+    document.getElementById('inventory-mining-btn')?.addEventListener('click', () => setNowMining(!nowMiningOnly));
+    document.getElementById('inventory-mining-off')?.addEventListener('click', () => setNowMining(false));
     document.getElementById('inventory-list-view')?.addEventListener('change', (e) => {
         state.settings.inventory_list_view = e.target.checked;
         applyInventoryViewMode(e.target.checked);
@@ -6060,6 +6154,7 @@ function renderWantedItems(tree) {
     if (container.querySelector('.dragging')) { _pendingWantedTree = tree || []; return; }
     _pendingWantedTree = null;
     _wantedTree = tree || [];
+    if (nowMiningOnly) renderInventory();
     // Keep rows the user expanded open across re-renders (first row opens by default on first render only).
     const hadRows = container.querySelector('.wq-row') !== null;
     const expanded = new Set(

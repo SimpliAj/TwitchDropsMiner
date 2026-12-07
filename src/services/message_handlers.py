@@ -19,6 +19,7 @@ import aiohttp
 from src.config import CALL, DATA_DIR, GQL_OPERATIONS, State
 from src.i18n import _
 from src.services.drop_history import finalize_drop_claim
+from src.services.points_goals import check_goals
 from src.utils import json_load, json_save, task_wrapper
 
 
@@ -552,6 +553,7 @@ class MessageHandlerService:
                     _update_daily_points_server(points - old_balance, _pfile.parent)
                 history[_login_key] = points
                 json_save(_pfile, history)
+                check_goals(self._twitch, _login_key, points)
                 # Append timestamped snapshot for analytics
                 _ts_file = _pfile.parent / "channel_points_ts.json"
                 try:

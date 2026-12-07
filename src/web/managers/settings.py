@@ -11,6 +11,7 @@ from src.config.reward_priority import RewardPriority
 from src.i18n.translator import _
 from src.models.game import Game
 from src.services.daily_watch import clamp_minutes
+from src.services.points_goals import sanitize_goals
 from src.utils.string_utils import is_masked_proxy_url, mask_proxy_url
 
 
@@ -269,6 +270,13 @@ class SettingsManager:
         )
         self.check_and_update_setting(
             "irc_mention_notify", settings_data.get("irc_mention_notify")
+        )
+        self.check_and_update_setting(
+            "notify_game_complete", settings_data.get("notify_game_complete")
+        )
+        goals = settings_data.get("points_goals")
+        self.check_and_update_setting(
+            "points_goals", None if goals is None else sanitize_goals(goals)
         )
 
         self._settings.save()

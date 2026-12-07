@@ -56,6 +56,10 @@ if __name__ == "__main__":
     logs_dir.mkdir(exist_ok=True)
     log_file = logs_dir / _log_file_name()
 
+    from src.services import restart_reason
+
+    restart_reason.record_stall_from_log(log_file)  # before this run's own lines bury the dump
+
     # Add file handler for timestamped log
     file_handler = TimedRotatingFileHandler(log_file, when="midnight", backupCount=5, encoding="utf-8")
     file_handler.setFormatter(FILE_FORMATTER)
@@ -97,6 +101,8 @@ if __name__ == "__main__":
         logger.info(
             f"Minimum refresh interval: {settings.minimum_refresh_interval_minutes} minutes"
         )
+
+        asyncio.create_task(restart_reason.announce_unexpected(settings.discord_webhook_health))
 
         from src.auth.browser_login import sweep_orphaned_processes
 

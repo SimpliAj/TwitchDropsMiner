@@ -37,7 +37,7 @@ from src.config.paths import (
 from src.desktop import AutostartError, AutostartManager, login_gate, restart_process, updater
 from src.desktop import parallel as parallel_accounts
 from src.desktop.runtime import configured_port
-from src.services import bot_link, update_announcer
+from src.services import bot_link, restart_reason, update_announcer
 from src.services.pause_timer import pause_deadline
 from src.web.diagnostics_api import DiagnosticsAPI
 from src.web.host_guard import HostGuardMiddleware
@@ -634,6 +634,8 @@ class SettingsUpdate(BaseModel):
     claim_moments: bool | None = None
     irc_chat_presence: bool | None = None
     irc_mention_notify: bool | None = None
+    notify_game_complete: bool | None = None
+    points_goals: list[dict] | None = None
 
 
 class IntegrityHelperTest(BaseModel):
@@ -1553,10 +1555,12 @@ def _is_docker() -> bool:
     return Path("/.dockerenv").exists() or _os.environ.get("DOCKER_CONTAINER") == "1"
 
 
-def _restart_self() -> None:
-    """Restart the current process. Uses PM2 if present (maintainer's own VPS
+def _restart_self(reason: str | None = None, detail: str = "") -> None:
+    """Restart the current process (noting the reason for the dashboard when given one). Uses PM2 if present (maintainer's own VPS
     layout); otherwise re-execs the process in place, which works fine under
     Docker (container keeps running, PID 1 re-execs) or bare systemd/manual runs."""
+    if reason:
+        restart_reason.record(reason, detail)
     if shutil.which("pm2"):
         subprocess.Popen(["pm2", "restart", "twitchdrops"])
     else:
@@ -1567,13 +1571,19 @@ def _restart_self() -> None:
             os.execv(sys.executable, [sys.executable] + sys.argv)
 
 
+@app.get("/api/last-restart")
+async def last_restart():
+    """Why the miner last restarted ({} when never recorded)."""
+    return restart_reason.read()
+
+
 @app.post("/api/restart")
 async def trigger_restart():
     """Restart via PM2 if available, otherwise re-exec in place."""
 
     async def _restart():
         await asyncio.sleep(1)
-        _restart_self()
+        _restart_self("manual")
 
     asyncio.create_task(_restart())
     return {"success": True}
@@ -1675,7 +1685,7 @@ async def import_data(request: Request):
 
     async def _restart():
         await asyncio.sleep(1)
-        _restart_self()
+        _restart_self("settings", "Data import")
 
     asyncio.create_task(_restart())
     return {"ok": True, "restart": True}
@@ -1694,7 +1704,7 @@ async def logout_twitch():
 
     async def _restart():
         await asyncio.sleep(1)
-        _restart_self()
+        _restart_self("settings", "Twitch logout")
 
     asyncio.create_task(_restart())
     return {"success": True}
@@ -1813,7 +1823,7 @@ async def self_update(request: Request):
 
     async def _restart():
         await asyncio.sleep(2)
-        _restart_self()
+        _restart_self("update")
 
     asyncio.create_task(_restart())
     return {"success": True, "log": "\n".join(logs)}
@@ -2143,7 +2153,7 @@ async def switch_account(data: AccountSwitchRequest):
         _save_pairing_field(pairing["discord_user_id"], "profile_name", data.label)
     async def _restart():
         await asyncio.sleep(1)
-        _restart_self()
+        _restart_self("settings", "Account switch")
     asyncio.create_task(_restart())
     return {"success": True}
 
@@ -2170,7 +2180,7 @@ async def add_account(data: AccountAddRequest):
         _save_pairing_field(pairing["discord_user_id"], "profile_name", label)
     async def _restart():
         await asyncio.sleep(1)
-        _restart_self()
+        _restart_self("settings", "New account")
     asyncio.create_task(_restart())
     return {"success": True}
 
