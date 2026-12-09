@@ -2071,10 +2071,12 @@ function renderInventory() {
                 const allDone = campaign.claimed_drops + subOnlyOpen >= campaign.total_drops;
                 infoGroup.appendChild(makeElement('span', {
                     class: `campaign-sub-note${allDone ? ' all-done' : ''}`,
-                    title: tr('gui.inventory.sub_only_title', "Needs a channel subscription — can't be earned by watching"),
+                    title: allDone
+                        ? tr('gui.inventory.sub_rest_title', 'All drops you can get by watching are claimed; {n} more need a channel subscription', { n: subOnlyOpen })
+                        : tr('gui.inventory.sub_only_title', "Needs a channel subscription — can't be earned by watching"),
                 }, allDone
-                    ? tr('gui.inventory.sub_rest', '✓ all watchable · {n} sub only', { n: subOnlyOpen })
-                    : tr('gui.inventory.sub_count', '🔒 {n} sub only', { n: subOnlyOpen })));
+                    ? tr('gui.inventory.sub_rest', '✓ +{n} sub', { n: subOnlyOpen })
+                    : tr('gui.inventory.sub_count', '🔒 {n} sub', { n: subOnlyOpen })));
             }
             if (campaign.subscription_required) {
                 infoGroup.appendChild(makeElement('span', {

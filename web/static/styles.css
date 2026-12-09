@@ -2984,5 +2984,5 @@ body.dark-mode .tab-button.active { color: var(--glitch-glow); }
     .pred-channel-bar { grid-area: bar; }
 }
 
-.campaign-sub-note { font-size: .78rem; color: var(--ink-dim); padding: 1px 8px; border-radius: 999px; border: 1px solid var(--seam); }
+.campaign-sub-note { font-size: .72rem; line-height: 1.5; white-space: nowrap; color: var(--ink-dim); padding: 0 7px; border-radius: 999px; border: 1px solid var(--seam); }
 .campaign-sub-note.all-done { color: #1DA980; border-color: rgba(29,169,128,.4); }

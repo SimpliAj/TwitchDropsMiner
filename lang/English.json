@@ -506,8 +506,8 @@
       "unblacklist_game_btn": "↩ Unblacklist game",
       "blacklist_game_title": "Never mine this game: all its campaigns, also new ones, are skipped",
       "unblacklist_game_title": "Mine this game again",
-      "sub_rest": "✓ all watchable · {n} sub only",
-      "sub_count": "🔒 {n} sub only",
+      "sub_rest": "✓ +{n} sub",
+      "sub_count": "🔒 {n} sub",
       "sort_default": "Default order",
       "sort_ending": "Ending soon",
       "sort_progress": "Almost done"
