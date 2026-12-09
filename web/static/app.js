@@ -6183,7 +6183,7 @@ function renderWantedItems(tree) {
             const idle = watch.filter(g => !live.has(g.toLowerCase()));
             if (idle.length === watch.length) {
                 const names = idle.slice(0, 3).join(', ') + (idle.length > 3 ? ` +${idle.length - 3}` : '');
-                emptyMsg = tr('gui.wanted.no_campaign', 'No running drop campaign for {games} right now. Idle watch collects channel points meanwhile.', { games: names });
+                emptyMsg = tr('gui.wanted.no_campaign_running', 'No running drop campaign for {games} right now. Idle watch collects channel points meanwhile.', { games: names });
             }
         }
         container.replaceChildren(makeElement('p', { class: 'empty-message-small' }, emptyMsg));

@@ -472,8 +472,9 @@
       "name": "Wunsch-Drops Warteschlange",
       "none": "Keine Wunsch-Drops in der Warteschlange...",
       "waiting_for_campaign": "⭐ Wartet auf Kampagne",
-      "no_campaign": "Für {games} läuft gerade keine Drop-Kampagne. Idle Watch sammelt solange Kanal-Punkte.",
-      "fallback": "Fallback"
+      "no_campaign": "Keine Kampagne",
+      "fallback": "Fallback",
+      "no_campaign_running": "Für {games} läuft gerade keine Drop-Kampagne. Idle Watch sammelt solange Kanal-Punkte."
     },
     "system": {
       "header": "System",
