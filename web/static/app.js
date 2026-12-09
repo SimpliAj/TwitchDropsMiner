@@ -1463,8 +1463,11 @@ function getCampaignStatus(campaign) {
 }
 
 function campaignMatchesFilters(campaign, filters) {
-    // Calculate "finished" status: all drops claimed
-    const isFinished = campaign.total_drops > 0 && campaign.claimed_drops === campaign.total_drops;
+    // "Finished": all drops claimed. With sub drops hidden, a campaign whose only open drops
+    // need a subscription counts as finished too (nothing left to get by watching).
+    const subOnlyOpen = (campaign.drops || []).filter(d => !d.is_claimed && d.required_subs > 0).length;
+    const isFinished = campaign.total_drops > 0 && (campaign.claimed_drops === campaign.total_drops
+        || (!filters.show_sub_drops && subOnlyOpen > 0 && campaign.claimed_drops + subOnlyOpen >= campaign.total_drops));
 
     // ignored campaigns and blacklisted games can be hidden
     if (filters.show_ignored === false && !campaignIsMined({ ...campaign, _keepWatch: true })) return false;
