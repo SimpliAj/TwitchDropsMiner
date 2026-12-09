@@ -71,3 +71,10 @@ def test_remember_box_art_looks_up_once():
         asyncio.run(daily_watch.remember_box_art(MagicMock(), g))
     assert gql.await_count == 1
     assert g.icon_url.endswith("777001_IGDB-120x160.jpg")
+
+
+def test_id_based_box_art_is_not_treated_as_real_art():
+    from src.models.game import Game
+
+    g = Game({"id": "990001", "name": "IGDB Game", "boxArtURL": "https://static-cdn.jtvnw.net/ttv-boxart/990001-{width}x{height}.jpg"})
+    assert g.box_art_url is None and 990001 not in Game._known_art

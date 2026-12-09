@@ -23,6 +23,10 @@ class Game:
         # Store box art URL if available (used for game icons in UI); some come as a size template
         art = data.get("boxArtURL")
         self.box_art_url: str | None = art.replace("{width}x{height}", "120x160") if isinstance(art, str) and art else None
+        if self.box_art_url and f"/ttv-boxart/{self.id}-" in self.box_art_url:
+            # the plain id-based URL is what we'd build ourselves; for IGDB-named games (GTA VI) it is
+            # only a grey placeholder, so it must not count as known art or block the real lookup
+            self.box_art_url = None
         if self.box_art_url:
             Game._known_art[self.id] = self.box_art_url
 
