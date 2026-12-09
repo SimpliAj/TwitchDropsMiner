@@ -586,16 +586,16 @@ class Twitch:
                 logger.info("Wanted games list built")
 
                 if self.wanted_games:
+                    self._no_wanted_logged = None
                     logger.info(
                         "Wanted games: %s", ", ".join(game.name for game in self.wanted_games)
                     )
-                else:
-                    logger.warning(
-                        "No wanted games found! games_to_watch=%s, eligible_campaigns=%d",
-                        games_to_watch,
-                        sum(
-                            1 for c in self.inventory if c.eligible and c.can_earn_within(next_hour)
-                        ),
+                elif getattr(self, "_no_wanted_logged", None) != tuple(games_to_watch):
+                    # once per games_to_watch list, not on every reload: "nothing to mine" is a normal state
+                    self._no_wanted_logged = tuple(games_to_watch)
+                    logger.info(
+                        "No drops to mine right now for %s; idle watch collects channel points meanwhile",
+                        ", ".join(games_to_watch) or "any game",
                     )
 
                 # Handle manual mode: check if manual game still has drops

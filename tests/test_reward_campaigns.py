@@ -1442,7 +1442,8 @@ def test_an_expired_hold_is_mined_again_and_can_hold_again(caplog):
     with caplog.at_level("INFO", logger="TwitchDrops"):
         _hold(twitch, ledger, BELOW)
     assert caplog.text.count("did not credit") == 1
-    _assert_held(_uncredited_build(twitch, ledger, BELOW))
+    # second hold in a row without credit waits twice as long
+    _assert_held(_uncredited_build(twitch, ledger, BELOW), timedelta(hours=11, minutes=55), timedelta(hours=12))
 
 
 def test_an_expired_hold_met_on_a_tick_gives_way_to_a_new_pending_cutoff():
@@ -1954,3 +1955,25 @@ async def test_a_completed_campaign_leaves_the_inventory_and_the_wanted_games():
     assert twitch.inventory == [] and CAMPAIGN_ID not in twitch._campaigns
     assert StreamSelector().get_wanted_games(settings, twitch.inventory) == []
     await twitch._mnt_task
+
+
+def test_repeated_uncredited_holds_double_the_wait():
+    from src.models.reward_campaign import UNCREDITED_RETRY
+    twitch, ledger = _twitch(), RewardLedger()
+    _hold(twitch, ledger, BELOW)
+    assert ledger.uncredited_strikes[GROUP_ID] == 1
+    # the hold ran out with Twitch still not crediting anything: next hold waits twice as long
+    sig, _, _ = ledger.uncredited[GROUP_ID]
+    ledger.uncredited[GROUP_ID] = (sig, datetime.now(timezone.utc) - timedelta(seconds=1), True)
+    _hold(twitch, ledger, BELOW)
+    assert ledger.uncredited_strikes[GROUP_ID] == 2
+    wait = ledger.uncredited[GROUP_ID][1] - datetime.now(timezone.utc)
+    assert UNCREDITED_RETRY * 2 - timedelta(minutes=5) < wait <= UNCREDITED_RETRY * 2
+
+
+def test_credit_resets_the_strikes():
+    twitch, ledger = _twitch(), RewardLedger()
+    _hold(twitch, ledger, BELOW)
+    credited = {"status": "IN_PROGRESS", "currentMinutesWatched": 15, "grantCount": 0}
+    _uncredited_build(twitch, ledger, credited).apply_reward_progress(credited, _channel(twitch))
+    assert GROUP_ID not in ledger.uncredited_strikes

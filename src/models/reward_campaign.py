@@ -26,6 +26,9 @@ logger = logging.getLogger("TwitchDrops")
 # A hold on a group Twitch never credits ends after this, so it never locks the group out
 # (Twitch's goals are daily).
 UNCREDITED_RETRY = timedelta(hours=6)
+# Each further hold in a row doubles the wait (6 h, 12 h, 24 h, ...), so a goal Twitch never
+# credits (e.g. a game-specific reward campaign) costs half an hour a day, then almost nothing.
+UNCREDITED_RETRY_MAX = timedelta(days=4)
 # Signature of a group with no reading yet, so the same comparison works for it.
 NO_READING: tuple[object, ...] = (None, None, None, None)
 # GraphQL Int fields (watch goals and grant counts) are signed 32-bit values.
@@ -111,6 +114,8 @@ class RewardLedger:
     uncredited: dict[str, tuple[tuple[object, ...], datetime, bool]] = field(
         default_factory=dict
     )
+    # Holds in a row per group with no credit in between (reset when Twitch credits progress).
+    uncredited_strikes: dict[str, int] = field(default_factory=dict)
 
     def reset(self) -> None:
         """Forget everything (a different account is signed in); campaigns share this object."""
@@ -120,6 +125,7 @@ class RewardLedger:
         self.claim_attempts.clear()
         self.stale.clear()
         self.uncredited.clear()
+        self.uncredited_strikes.clear()
 
     async def announce_pending(self) -> None:
         """Persist a bounded batch of confirmed grants, then attempt each queued alert once."""
@@ -513,6 +519,8 @@ class RewardCampaign(DropsCampaign):
                 signature, current
             )
             if until <= datetime.now(timezone.utc) or not keeps:
+                if not keeps:
+                    ledger.uncredited_strikes.pop(group["id"], None)  # Twitch credited: start over
                 del ledger.uncredited[group["id"]]
             elif held and not state[1] and state[2] is None:
                 # Mineable now but not credited: the drop starts when the retry is due.
@@ -577,6 +585,8 @@ class RewardCampaign(DropsCampaign):
         now = datetime.now(timezone.utc)
         entry = ledger.get(drop.id)
         if entry is not None and (entry[1] <= now or not self._matches_hold(entry[0], signature)):
+            if not self._matches_hold(entry[0], signature):
+                self._ledger.uncredited_strikes.pop(drop.id, None)  # Twitch moved: start over
             del ledger[drop.id]
             entry = None
         # A stale at-goal reading has its own memo (ledger.stale).
@@ -589,8 +599,10 @@ class RewardCampaign(DropsCampaign):
             return
         # Never skip the last attempt that can still finish before the campaign ends (one
         # cutoff of slack, since a retry may spend that long without credit).
+        strikes = self._ledger.uncredited_strikes.get(drop.id, 0) + 1
+        wait = min(UNCREDITED_RETRY * 2 ** (strikes - 1), UNCREDITED_RETRY_MAX)
         retry_at = min(
-            now + UNCREDITED_RETRY,
+            now + wait,
             self.ends_at - timedelta(
                 minutes=drop.required_minutes - drop.real_current_minutes + MAX_EXTRA_MINUTES
             ),
@@ -600,6 +612,7 @@ class RewardCampaign(DropsCampaign):
         for gid in [g for g, (_, until, _) in ledger.items() if until <= now]:
             del ledger[gid]
         ledger[drop.id] = (signature, retry_at, True)
+        self._ledger.uncredited_strikes[drop.id] = strikes
         logger.info(
             'Twitch did not credit "%s" in two attempts of %d minutes; retrying after %s',
             self.name, MAX_EXTRA_MINUTES, retry_at.astimezone().strftime("%Y-%m-%d %H:%M"),
