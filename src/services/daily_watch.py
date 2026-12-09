@@ -84,8 +84,9 @@ async def remember_box_art(twitch: Twitch, game: Game) -> None:
     except Exception as exc:
         logger.debug(f"Box art lookup failed: {type(exc).__name__}")
         return
-    if isinstance(art, str) and art.startswith("https://"):
+    if isinstance(art, str) and art.startswith("https://") and f"/ttv-boxart/{game.id}-" not in art:
         Game._known_art[game.id] = art
+        logger.debug(f"Box art for {game.name}: {art}")
 
 
 async def search_categories(twitch: Twitch, query: str) -> list[str]:

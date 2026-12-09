@@ -163,13 +163,18 @@ class ChannelService:
             raise MinerException(f"Game: {game.slug}") from exc
 
         if "game" in response["data"]:
-            return [
+            channels = [
                 Channel.from_directory(
                     self._twitch, stream_channel_data["node"], drops_enabled=drops_enabled
                 )
                 for stream_channel_data in response["data"]["game"]["streams"]["edges"]
                 if stream_channel_data["node"]["broadcaster"] is not None
             ]
+            from src.services.daily_watch import remember_box_art  # noqa: PLC0415
+
+            for ch_game in {c.game.id: c.game for c in channels if c.game is not None}.values():
+                await remember_box_art(self._twitch, ch_game)
+            return channels
         return []
 
     async def filter_banned_channels(
