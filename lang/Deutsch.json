@@ -472,7 +472,7 @@
       "name": "Wunsch-Drops Warteschlange",
       "none": "Keine Wunsch-Drops in der Warteschlange...",
       "waiting_for_campaign": "⭐ Wartet auf Kampagne",
-      "no_campaign": "Keine Kampagne",
+      "no_campaign": "Für {games} läuft gerade keine Drop-Kampagne. Idle Watch sammelt solange Kanal-Punkte.",
       "fallback": "Fallback"
     },
     "system": {
@@ -613,7 +613,8 @@
       "pred_by_channel": "Ergebnis pro Kanal",
       "pred_channel_meta": "{bets} Wetten · {rate}% gewonnen",
       "pred_show_all": "Alle {n} Kanäle anzeigen",
-      "pred_show_less": "Weniger anzeigen"
+      "pred_show_less": "Weniger anzeigen",
+      "pred_col_payout": "Quote"
     },
     "drops_today": {
       "title": "Heute erhaltene Drops",

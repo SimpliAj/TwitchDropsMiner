@@ -2529,6 +2529,7 @@ body.dark-mode .tab-button.active { color: var(--glitch-glow); }
             "channel time"
             "pred pred"
             "sel bet"
+            "odds odds"
             "result won";
         gap: 6px 12px;
         background: var(--panel-raised);
@@ -2547,6 +2548,7 @@ body.dark-mode .tab-button.active { color: var(--glitch-glow); }
     .pred-row td[data-label="Prediction"] { grid-area: pred; color: var(--ink-dim); font-size: .82rem; padding-top: 6px; border-top: 1px dashed var(--seam); }
     .pred-row td[data-label="Selection"] { grid-area: sel; }
     .pred-row td[data-label="Bet"] { grid-area: bet; text-align: right; }
+    .pred-row td[data-label="Odds"] { grid-area: odds; text-align: right; color: var(--ink-dim); font-size: .8rem; }
     .pred-row td[data-label="Result"] { grid-area: result; }
     .pred-row td[data-label="Won"] { grid-area: won; text-align: right; }
 

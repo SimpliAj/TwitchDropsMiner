@@ -391,7 +391,7 @@
       "name": "Wanted Drops Queue",
       "none": "No wanted drops queued...",
       "waiting_for_campaign": "⭐ Waiting for Campaign",
-      "no_campaign": "No campaign",
+      "no_campaign": "No running drop campaign for {games} right now. Idle watch collects channel points meanwhile.",
       "fallback": "Fallback",
       "reward_order_hint": "Sorted by reward type first (Settings → Mining). Mining list order only breaks ties."
     },
@@ -658,7 +658,8 @@
       "pred_by_channel": "Result per channel",
       "pred_channel_meta": "{bets} bets · {rate}% won",
       "pred_show_all": "Show all {n} channels",
-      "pred_show_less": "Show less"
+      "pred_show_less": "Show less",
+      "pred_col_payout": "Odds"
     },
     "drops_today": {
       "title": "Drops Claimed Today",

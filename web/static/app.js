@@ -4806,17 +4806,23 @@ function renderPredictions(preds) {
             ...(unknown.length ? [{ label: tr('gui.analytics.pred_unknown', 'Unknown'), value: tr('gui.analytics.pred_unknown_value', '{count} ({points} pts staked)', { count: unknown.length, points: unknownStaked.toLocaleString() }) }] : [])]
             .forEach(c => { const div = document.createElement("div"); div.className = "stat-card"; if (c.color) div.style.color = c.color; div.textContent = `${c.label}: ${c.value}`; summaryEl.appendChild(div); });
     // net per strategy, so modes can be compared on the same account
+    // per strategy: net, win rate and return on stake, so modes can be compared fairly
     const byStrategy = {};
     preds.filter(p => ["WIN", "LOSE"].includes(p.result)).forEach(p => {
-        const k = p.strategy || "?";
-        byStrategy[k] = (byStrategy[k] || 0) + (p.points_won || 0) - (p.points_bet || 0);
+        const s = byStrategy[p.strategy || "?"] ||= { net: 0, bets: 0, wins: 0, staked: 0 };
+        s.bets++;
+        s.staked += p.points_bet || 0;
+        if (p.result === "WIN") { s.wins++; s.net += (p.points_won || 0) - (p.points_bet || 0); }
+        else s.net -= p.points_bet || 0;
     });
     if (summaryEl && Object.keys(byStrategy).length > 1) {
-        Object.entries(byStrategy).forEach(([k, v]) => {
+        Object.entries(byStrategy).forEach(([k, s]) => {
             const div = document.createElement("div");
             div.className = "stat-card";
-            div.style.color = v >= 0 ? "#1DA980" : "#E5484D";
-            div.textContent = `${k}: ${v >= 0 ? "+" : "−"}${Math.abs(v).toLocaleString()} pts`;
+            div.style.color = s.net >= 0 ? "#1DA980" : "#E5484D";
+            const roi = s.staked ? Math.round(s.net / s.staked * 100) : 0;
+            div.textContent = `${k}: ${s.net >= 0 ? "+" : "−"}${Math.abs(s.net).toLocaleString()} pts · ${Math.round(s.wins / s.bets * 100)}% won · ROI ${roi >= 0 ? "+" : ""}${roi}% (${s.bets})`;
+            div.title = tr('gui.analytics.pred_strategy_title', 'Net result · share of bets won · net result per point staked (decided bets)');
             summaryEl.appendChild(div);
         });
     }
@@ -4846,6 +4852,7 @@ function renderPredictions(preds) {
             { text: p.title ? p.title.slice(0, 40) : "—", label: "Prediction" },
             { text: p.outcome_chosen || "—", label: "Selection" },
             { text: (p.points_bet || 0).toLocaleString(), label: "Bet" },
+            { text: p.payout ? `${p.payout.toFixed(2)}×` : "—", label: "Odds" },
             { text: resultText, style: `color:${color};font-weight:600`, title: resultTitle, label: "Result" },
             { text: wonText, style: `color:${color}`, label: "Won" },
         ].forEach(c => {
@@ -6165,7 +6172,18 @@ function renderWantedItems(tree) {
     container.innerHTML = '';
 
     if (!tree || tree.length === 0) {
-        const emptyMsg = state.translations.gui?.wanted?.none || 'No wanted drops queued...';
+        let emptyMsg = state.translations.gui?.wanted?.none || 'No wanted drops queued...';
+        // say why: the watched games simply have no running campaign right now
+        const watch = state.settings?.games_to_watch || [];
+        if (watch.length) {
+            const live = new Set(Object.values(state.campaigns || {})
+                .filter(c => getCampaignStatus(c).active).map(c => (c.game_name || '').toLowerCase()));
+            const idle = watch.filter(g => !live.has(g.toLowerCase()));
+            if (idle.length === watch.length) {
+                const names = idle.slice(0, 3).join(', ') + (idle.length > 3 ? ` +${idle.length - 3}` : '');
+                emptyMsg = tr('gui.wanted.no_campaign', 'No running drop campaign for {games} right now. Idle watch collects channel points meanwhile.', { games: names });
+            }
+        }
         container.replaceChildren(makeElement('p', { class: 'empty-message-small' }, emptyMsg));
         return;
     }
