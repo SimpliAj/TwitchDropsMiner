@@ -151,7 +151,7 @@ class StreamSelector:
                         {
                             "game_id": game_obj.id if game_obj else None,
                             "game_name": game_name,
-                            "game_icon": game_obj.box_art_url if game_obj else None,
+                            "game_icon": game_obj.icon_url if game_obj else None,
                             "game_obj": game_obj,
                             "campaigns": wanted_campaigns,
                             "preferred": is_preferred,
