@@ -77,16 +77,17 @@ async def remember_box_art(twitch: Twitch, game: Game) -> None:
     (GTA VI) under an IGDB-named file, so the id-based URL would only show a grey placeholder."""
     if game.box_art_url or game.id in Game._known_art or game.id in _art_tried:
         return
+    logger.info(f"Looking up box art for {game.name} ({game.id})")
     _art_tried.add(game.id)
     try:
         data = await anonymous_gql(twitch, ART_QUERY, {"id": str(game.id)})
         art = ((data.get("data") or {}).get("game") or {}).get("boxArtURL")
     except Exception as exc:
-        logger.debug(f"Box art lookup failed: {type(exc).__name__}")
+        logger.info(f"Box art lookup failed for {game.name}: {type(exc).__name__}: {exc}")
         return
     if isinstance(art, str) and art.startswith("https://") and f"/ttv-boxart/{game.id}-" not in art:
         Game._known_art[game.id] = art
-        logger.debug(f"Box art for {game.name}: {art}")
+        logger.info(f"Box art for {game.name}: {art}")
 
 
 async def search_categories(twitch: Twitch, query: str) -> list[str]:
