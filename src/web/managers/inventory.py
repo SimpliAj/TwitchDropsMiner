@@ -79,7 +79,7 @@ class InventoryManager:
             "id": campaign.id,
             "name": campaign.name,
             "game_name": campaign.game.name,
-            "game_box_art_url": campaign.game.box_art_url,
+            "game_box_art_url": campaign.game.icon_url,
             "campaign_url": campaign.campaign_url,
             "link_url": campaign.link_url,
             "starts_at": campaign.starts_at.isoformat(),
