@@ -116,6 +116,9 @@ class Twitch:
         self._inventory_service: InventoryService = InventoryService(self)
         self._watch_service: WatchService = WatchService(self)
         self.daily_watch = DailyWatch(self, _ACCOUNT_DATA_DIR / "daily_watch.json")
+        from src.services.daily_watch import install_art_lookup  # noqa: PLC0415
+
+        install_art_lookup(self)
         self._daily_watch_task: asyncio.Task[None] | None = None
         self._memory_guard_task: asyncio.Task[None] | None = None
         self._stream_selector: StreamSelector = StreamSelector()

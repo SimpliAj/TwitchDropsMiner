@@ -33,15 +33,18 @@ class Game:
     # Box art seen on any campaign, so a game built from stream data (no art) shows it too.
     _known_art: dict[int, str] = {}  # noqa: RUF012
 
+    # Set once at start-up (daily_watch.remember_box_art bound to the client): looks up real
+    # art in the background for games shown without it, whatever path created them.
+    art_lookup = None  # noqa: RUF012
+
     @property
     def icon_url(self) -> str:
         # Stream data carries no box art. Twitch serves most categories by id like this, but some
         # (e.g. GTA VI, IGDB-named) only as a grey placeholder, so known campaign art comes first.
-        return (
-            self.box_art_url
-            or Game._known_art.get(self.id)
-            or f"https://static-cdn.jtvnw.net/ttv-boxart/{self.id}-120x160.jpg"
-        )
+        known = self.box_art_url or Game._known_art.get(self.id)
+        if known is None and Game.art_lookup is not None:
+            Game.art_lookup(self)  # schedules a one-time lookup; the next refresh shows the result
+        return known or f"https://static-cdn.jtvnw.net/ttv-boxart/{self.id}-120x160.jpg"
 
     def __str__(self) -> str:
         return self.name

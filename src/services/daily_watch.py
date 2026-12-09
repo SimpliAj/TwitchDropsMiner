@@ -9,6 +9,7 @@ reuses Channel.send_watch like idle-parallel does.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
 from contextlib import suppress
 from datetime import datetime, timezone
@@ -77,17 +78,26 @@ async def remember_box_art(twitch: Twitch, game: Game) -> None:
     (GTA VI) under an IGDB-named file, so the id-based URL would only show a grey placeholder."""
     if game.box_art_url or game.id in Game._known_art or game.id in _art_tried:
         return
-    logger.info(f"Looking up box art for {game.name} ({game.id})")
     _art_tried.add(game.id)
     try:
         data = await anonymous_gql(twitch, ART_QUERY, {"id": str(game.id)})
         art = ((data.get("data") or {}).get("game") or {}).get("boxArtURL")
     except Exception as exc:
-        logger.info(f"Box art lookup failed for {game.name}: {type(exc).__name__}: {exc}")
+        logger.debug(f"Box art lookup failed: {type(exc).__name__}")
         return
     if isinstance(art, str) and art.startswith("https://") and f"/ttv-boxart/{game.id}-" not in art:
         Game._known_art[game.id] = art
-        logger.info(f"Box art for {game.name}: {art}")
+        logger.debug(f"Box art for {game.name}: {art}")
+
+
+def install_art_lookup(twitch: Twitch) -> None:
+    """Let Game.icon_url start the one-time art lookup for any game shown without art."""
+    def schedule(game: Game) -> None:
+        if game.id in _art_tried:
+            return
+        with contextlib.suppress(RuntimeError):  # no running loop (tests, shutdown)
+            asyncio.get_running_loop().create_task(remember_box_art(twitch, game))
+    Game.art_lookup = schedule
 
 
 async def search_categories(twitch: Twitch, query: str) -> list[str]:
