@@ -892,6 +892,7 @@ class Twitch:
                                 break
 
                 if new_watching is not None:
+                    self._no_channel_streak = 0
                     # Switch to new channel -- drop any leftover idle-watch
                     # bookkeeping first (see _clear_idle_watch's own comment)
                     # so watch_loop's idle-parallel block doesn't keep
@@ -919,17 +920,26 @@ class Twitch:
                 else:
                     # No channels available to watch
                     self.print(_.t["status"]["no_channel"])
+                    self._no_channel_streak = getattr(self, "_no_channel_streak", 0) + 1
                     self.change_state(State.IDLE)
             elif self._state is State.EXIT:
                 self.gui.status.update(_.t["gui"]["status"]["exiting"])
                 # we've been requested to exit the application
                 break
             if self._state is State.IDLE and not self._idle_topic_ids:
+                # Wanted games but no channel (e.g. right after a claim the channel list still holds the
+                # old game's channels): look for live channels again soon instead of waiting an hour.
+                streak = getattr(self, "_no_channel_streak", 0)
+                timeout = min(120 * 2 ** max(streak - 1, 0), 1800) if self.wanted_games and streak else 3600
                 try:
-                    await asyncio.wait_for(self._state_change.wait(), timeout=3600)
+                    await asyncio.wait_for(self._state_change.wait(), timeout=timeout)
                 except asyncio.TimeoutError:
-                    logger.info("Idle for 1 hour — refreshing campaigns")
-                    self.change_state(State.INVENTORY_FETCH)
+                    if timeout < 3600:
+                        logger.info(f"No channel to watch for {timeout // 60} min — looking for live channels again")
+                        self.change_state(State.GAMES_UPDATE)
+                    else:
+                        logger.info("Idle for 1 hour — refreshing campaigns")
+                        self.change_state(State.INVENTORY_FETCH)
             else:
                 await self._state_change.wait()
 
