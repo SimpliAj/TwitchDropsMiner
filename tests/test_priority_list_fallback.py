@@ -172,7 +172,9 @@ class TestBadgesAnyGame(unittest.TestCase):
             _campaign(3, "BadgeGame", 20),
             _campaign(4, "OtherGame", 30, "UNKNOWN"),
         ]
-        names = lambda: [g.name for g in StreamSelector().get_wanted_games(settings, campaigns)]
+        def names():
+            return [g.name for g in StreamSelector().get_wanted_games(settings, campaigns)]
+
         settings.badges_any_game = False
         self.assertEqual(names(), ["Watched"])
         settings.badges_any_game = True
