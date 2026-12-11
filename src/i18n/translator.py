@@ -530,6 +530,11 @@ class GUIAutoClaim(TypedDict):
     held: str
     waiting: str
     save_error: str
+    exceptions_manual: str
+    exceptions_auto: str
+    no_exceptions: str
+    add_exception: str
+    remove_exception: str
 
 
 class GUIMessagesOptional(TypedDict, total=False):

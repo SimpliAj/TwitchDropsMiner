@@ -794,7 +794,12 @@
       "manual": "Claim manually",
       "held": "Ready to claim on Twitch",
       "waiting": "Waiting for a prerequisite to be claimed",
-      "save_error": "Could not save claim settings. Try again."
+      "save_error": "Could not save claim settings. Try again.",
+      "exceptions_manual": "Claim these games manually",
+      "exceptions_auto": "Auto-claim these games",
+      "no_exceptions": "No exceptions.",
+      "add_exception": "Add game…",
+      "remove_exception": "Remove exception"
     },
     "health": {
       "login": "⚠️ Twitch login is waiting",

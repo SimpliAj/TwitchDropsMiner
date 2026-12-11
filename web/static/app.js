@@ -1873,6 +1873,7 @@ function setNowMining(on) {
 
 function renderInventory() {
     refreshTitleBadge();
+    renderAutoClaimExceptions();
     document.getElementById('inventory-mining-btn')?.setAttribute('aria-pressed', String(nowMiningOnly));
     const miningHint = document.getElementById('inventory-mining-hint');
     if (miningHint) miningHint.hidden = !nowMiningOnly;
@@ -2302,6 +2303,7 @@ function updateSettingsUI(settings) {
     if (smallToggle) smallToggle.checked = settings.prefer_small_streamers || false;
     const autoClaimToggle = document.getElementById('auto-claim-default');
     if (autoClaimToggle) autoClaimToggle.checked = settings.auto_claim?.enabled !== false;
+    renderAutoClaimExceptions();
     applyInventoryViewMode(settings.inventory_list_view || false);
     document.getElementById('connection-quality').value = settings.connection_quality || 1;
     document.getElementById('minimum-refresh-interval').value = settings.minimum_refresh_interval_minutes || 30;
@@ -3732,6 +3734,44 @@ async function saveAutoClaim(patch) {
         updateSettingsUI(state.settings);
         return false;
     }
+}
+
+function renderAutoClaimExceptions() {
+    const container = document.getElementById('auto-claim-exceptions');
+    if (!container) return;
+    const policy = state.settings.auto_claim || { enabled: true, games: {} };
+    const enabled = policy.enabled !== false;
+    const games = policy.games || {};
+    const names = new Map();
+    Object.values(state.campaigns || {}).forEach(c => {
+        if (c.game_id && c.game_name) names.set(String(c.game_id), c.game_name);
+    });
+    document.getElementById('auto-claim-exceptions-title').textContent = enabled
+        ? tr('gui.auto_claim.exceptions_manual', 'Claim these games manually')
+        : tr('gui.auto_claim.exceptions_auto', 'Auto-claim these games');
+    container.replaceChildren();
+    const ids = Object.keys(games);
+    if (!ids.length) container.appendChild(makeElement('p', { class: 'help-text' }, tr('gui.auto_claim.no_exceptions', 'No exceptions.')));
+    ids.forEach(id => {
+        const info = makeElement('div', { class: 'daily-watch-info' });
+        info.appendChild(makeElement('span', { class: 'daily-watch-name' }, names.get(id) || id));
+        info.appendChild(makeElement('span', { class: 'daily-watch-detail' },
+            games[id] ? tr('gui.auto_claim.automatic', 'Auto-claim') : tr('gui.auto_claim.manual', 'Claim manually')));
+        const remove = makeElement('button', { class: 'remove-btn', type: 'button', 'aria-label': tr('gui.auto_claim.remove_exception', 'Remove exception') }, '✕');
+        remove.addEventListener('click', () => saveAutoClaim({ games: { [id]: null } }));
+        const item = makeElement('div', { class: 'daily-watch-item' });
+        item.append(info, remove);
+        container.appendChild(item);
+    });
+    const addable = [...names].filter(([id]) => !Object.hasOwn(games, id)).sort((a, b) => a[1].localeCompare(b[1]));
+    if (!addable.length) return;
+    const select = makeElement('select', { 'aria-label': tr('gui.auto_claim.add_exception', 'Add game…') });
+    select.appendChild(makeElement('option', { value: '' }, tr('gui.auto_claim.add_exception', 'Add game…')));
+    addable.forEach(([id, name]) => select.appendChild(makeElement('option', { value: id }, name)));
+    select.addEventListener('change', () => {
+        if (select.value) saveAutoClaim({ games: { [select.value]: !enabled } });
+    });
+    container.appendChild(select);
 }
 
 function claimModeSelect(campaign, scope, onSaved) {

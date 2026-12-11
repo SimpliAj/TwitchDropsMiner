@@ -782,7 +782,12 @@
       "manual": "Manuell einlösen",
       "held": "Bereit zum Einlösen auf Twitch",
       "waiting": "Wartet darauf, dass eine Voraussetzung eingelöst wird",
-      "save_error": "Einlöse-Einstellungen konnten nicht gespeichert werden. Versuche es erneut."
+      "save_error": "Einlöse-Einstellungen konnten nicht gespeichert werden. Versuche es erneut.",
+      "exceptions_manual": "Diese Spiele manuell einlösen",
+      "exceptions_auto": "Diese Spiele automatisch einlösen",
+      "no_exceptions": "Keine Ausnahmen.",
+      "add_exception": "Spiel hinzufügen…",
+      "remove_exception": "Ausnahme entfernen"
     },
     "health": {
       "login": "⚠️ Twitch-Anmeldung wartet",
