@@ -198,6 +198,7 @@ class RewardDrop(TimedDrop):
 
 
 class RewardCampaign(DropsCampaign):
+    marks_channels = False
     """A sitewide Open Reward Campaign mapped onto one drop (see from_reward_campaign)."""
 
     drop_type = RewardDrop

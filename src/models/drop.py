@@ -9,7 +9,12 @@ from typing import TYPE_CHECKING
 
 from dateutil.parser import isoparse
 
-from src.config.constants import MAX_EXTRA_MINUTES, UNCREDITED_RETRY
+from src.config.constants import (
+    CHANNEL_UNCREDITED_RETRY,
+    MAX_EXTRA_MINUTES,
+    UNCREDITED_CHANNELS,
+    UNCREDITED_RETRY,
+)
 from src.config.operations import GQL_OPERATIONS
 from src.config.settings import AutoClaimPolicy
 from src.exceptions import GQLException
@@ -320,8 +325,9 @@ class TimedDrop(BaseDrop):
             drop_minutes_cache.get(self.id, api_minutes) if self.uses_minutes_cache else api_minutes
         )
         self.extra_current_minutes: int = 0
-        # Carried across reloads by retain_uncredited_hold.
-        self._uncredited_since: datetime | None = None
+        # Carried across reloads by retain_uncredited_state.
+        self._failed_channels: dict[int, datetime] = {}  # channel id -> mark expiry
+        self._uncredited_strikes: int = 0
         self._uncredited_until: datetime | None = None
         self._immediate_claim_started: bool = False
         if self.is_claimed:
@@ -429,8 +435,8 @@ class TimedDrop(BaseDrop):
             # a drop stuck waiting on server-side claim confirmation keeps getting
             # picked as the active earn target (first_drop/channel selection) forever.
             and self.current_minutes < self.required_minutes
-            # NOTE: This may be a bad idea, as it invalidates the can_earn status
-            # and provides no way to recover from this state until the next reload.
+            # Reward drops still stop at the cutoff until the next reload; regular drops
+            # mark the channel instead (_mark_channel_failed).
             and self.extra_current_minutes < MAX_EXTRA_MINUTES
         )
 
@@ -443,6 +449,22 @@ class TimedDrop(BaseDrop):
 
     def _held_at(self, stamp: datetime) -> bool:
         return self._uncredited_until is not None and stamp < self._uncredited_until
+
+    def channel_failed(self, channel: Channel) -> bool:
+        """Twitch did not credit this drop on the channel recently."""
+        until = self._failed_channels.get(channel.id)
+        return until is not None and datetime.now(timezone.utc) < until
+
+    @property
+    def uncredited_until(self) -> datetime | None:
+        """End of the hold while one is active (for the dashboard)."""
+        until = self._uncredited_until
+        return until if until is not None and datetime.now(timezone.utc) < until else None
+
+    def _reset_uncredited(self) -> None:
+        self._failed_channels = {}
+        self._uncredited_strikes = 0
+        self._uncredited_until = None
 
     def _on_state_changed(self) -> None:
         self._twitch.gui.inv.update_drop(self)
@@ -483,6 +505,8 @@ class TimedDrop(BaseDrop):
         self._twitch.request_games_update()
 
     def _update_real_minutes(self, delta: int) -> None:
+        if delta > 0:
+            self._reset_uncredited()  # Twitch credited something, even on a held drop
         if delta == 0 or self.real_current_minutes + delta < 0 or not self.can_earn():
             return
         if self.real_current_minutes + delta < self.required_minutes:
@@ -497,43 +521,46 @@ class TimedDrop(BaseDrop):
         self._on_state_changed()
         self._try_immediate_claim()
 
-    def retain_uncredited_hold(self, previous: TimedDrop) -> None:
-        """Hold a drop that Twitch did not credit through two extra-minute cutoffs."""
+    def retain_uncredited_state(self, previous: TimedDrop) -> None:
+        """Carry failed channels, strikes and the hold over an inventory reload."""
         if (
             self.is_claimed
             or self.campaign.id != previous.campaign.id
-            or self.real_current_minutes != previous.real_current_minutes
+            or self.real_current_minutes > previous.real_current_minutes
         ):
-            return
+            return  # claimed, or Twitch credited minutes: start over
+        self._failed_channels = dict(previous._failed_channels)
+        self._uncredited_strikes = previous._uncredited_strikes
+        self._uncredited_until = previous._uncredited_until
+
+    def _mark_channel_failed(self, channel: Channel) -> None:
+        """Skip the channel for a while; after enough channels in a row, hold the drop."""
         now = datetime.now(timezone.utc)
-        until = previous._uncredited_until
-        if until is not None and now < until:
-            self._uncredited_until = until
+        self.extra_current_minutes = 0
+        self._failed_channels = {c: u for c, u in self._failed_channels.items() if u > now}
+        self._failed_channels[channel.id] = now + CHANNEL_UNCREDITED_RETRY
+        count = len(self._failed_channels)
+        if count < UNCREDITED_CHANNELS:
+            logger.info(
+                'Twitch is not crediting "%s" on %s; trying another channel (%d/%d)',
+                self.name, channel.name, count, UNCREDITED_CHANNELS,
+            )
             return
-        # A first cutoff at these minutes counts for one retry period; a held drop has none,
-        # so the count starts over once its hold ends.
-        since = previous._uncredited_since
-        if since is not None and now - since >= UNCREDITED_RETRY:
-            since = None
-        if previous.extra_current_minutes < MAX_EXTRA_MINUTES:
-            self._uncredited_since = since
-            return
-        if since is None:
-            self._uncredited_since = now
-            return
+        self._failed_channels = {}
         # Never skip the last attempt that can still finish before the drop ends (one
         # cutoff of slack), like the reward campaign hold.
+        wait = min(CHANNEL_UNCREDITED_RETRY * 2**self._uncredited_strikes, UNCREDITED_RETRY)
         until = min(
-            now + UNCREDITED_RETRY,
+            now + wait,
             self.ends_at - timedelta(minutes=self.remaining_minutes + MAX_EXTRA_MINUTES),
         )
         if until <= now:
             return
+        self._uncredited_strikes += 1
         self._uncredited_until = until
         logger.info(
-            'Twitch did not credit "%s" (%s) in two attempts of %d minutes; retrying after %s',
-            self.name, self.campaign.game.name, MAX_EXTRA_MINUTES,
-            until.astimezone().strftime("%Y-%m-%d %H:%M"),
+            'Twitch did not credit "%s" on %d channels; retrying after %s',
+            self.name, UNCREDITED_CHANNELS, until.astimezone().strftime("%H:%M"),
         )
 
     def _bump_minutes(self, channel: Channel | None) -> bool:
@@ -542,6 +569,9 @@ class TimedDrop(BaseDrop):
             self._on_state_changed()
             self._try_immediate_claim()
             if self.extra_current_minutes >= MAX_EXTRA_MINUTES:
+                if channel is not None and self.campaign.marks_channels:
+                    self._mark_channel_failed(channel)
+                    self._on_state_changed()
                 return True
         return False
 
@@ -550,6 +580,7 @@ class TimedDrop(BaseDrop):
         if result:
             self.real_current_minutes = self.required_minutes
             self.extra_current_minutes = 0
+            self._reset_uncredited()
         self._on_state_changed()
         return result
 

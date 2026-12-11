@@ -436,6 +436,7 @@ class GUICampaignModalOptional(TypedDict, total=False):
     manual_claim_hint: str
     manual_claim_button: str
     badge_claim_held: str
+    badge_uncredited: str
     badge_claim_held_title: str
 
 

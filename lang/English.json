@@ -687,6 +687,7 @@
       "manual_claim_header": "⚠ Ready to claim manually ({n})",
       "manual_claim_hint": "Twitch requires a check this miner can't pass — claim these yourself",
       "manual_claim_button": "Open Twitch inventory",
+      "badge_uncredited": "Twitch isn't counting — next try {time}",
       "badge_claim_held": "Claim on Twitch",
       "badge_claim_held_title": "Auto-claim is off for this drop — claim it in your Twitch drops inventory",
       "badge_percent_left": "{pct}% · {mins}min left",

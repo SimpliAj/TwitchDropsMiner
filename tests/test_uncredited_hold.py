@@ -1,12 +1,10 @@
-"""A regular drop Twitch does not credit is held across inventory reloads."""
+"""A regular drop Twitch does not credit marks channels, then holds, and survives reloads."""
 
 import logging
 from datetime import datetime, timedelta, timezone
 from unittest.mock import MagicMock
 
-import pytest
-
-from src.config.constants import MAX_EXTRA_MINUTES, UNCREDITED_RETRY
+from src.config.constants import MAX_EXTRA_MINUTES, UNCREDITED_CHANNELS, UNCREDITED_RETRY
 from src.models.campaign import DropsCampaign
 
 
@@ -45,83 +43,126 @@ def _campaign(minutes=10):
     return DropsCampaign(twitch, data, {})
 
 
-def _reload(previous, minutes=10, *, capped=True):
-    """Rebuild like an inventory reload after the previous drop ran to the cutoff."""
-    if capped:
-        previous.extra_current_minutes = MAX_EXTRA_MINUTES
-    drop = _campaign(minutes).timed_drops["drop"]
-    drop.retain_uncredited_hold(previous)
+class _Chan:
+    def __init__(self, cid):
+        self.id = cid
+        self.name = f"chan{cid}"
+        self.game = None
+
+
+def _fail(drop, channel):
+    """Watch the channel until the extra-minute cutoff."""
+    channel.game = drop.campaign.game
+    drop.extra_current_minutes = MAX_EXTRA_MINUTES - 1
+    assert drop._bump_minutes(channel)
+
+
+def _drop():
+    drop = _campaign().timed_drops["drop"]
     return drop
 
 
-def _first():
-    return _campaign().timed_drops["drop"]
-
-
-def test_second_uncredited_cutoff_holds_the_drop_for_the_retry_period(caplog):
+def test_failed_channel_is_marked_and_drop_stays_earnable(caplog):
+    drop = _drop()
+    a, b = _Chan(1), _Chan(2)
+    a.game = b.game = drop.campaign.game
     with caplog.at_level(logging.INFO, logger="TwitchDrops"):
-        first = _reload(_first())
-        assert first.can_earn() and first._uncredited_until is None
-        held = _reload(first)
-        still = _reload(held, capped=False)
-    assert not held.can_earn() and not still.can_earn()
-    assert held.extra_current_minutes == 0 and held.current_minutes == 10
-    assert still._uncredited_until == held._uncredited_until
-    left = held._uncredited_until - datetime.now(timezone.utc)
-    assert timedelta(hours=5, minutes=59) < left <= UNCREDITED_RETRY
-    assert sum("did not credit" in r.getMessage() for r in caplog.records) == 1
-    held._uncredited_until = datetime.now(timezone.utc) - timedelta(seconds=1)
-    assert held.can_earn()
+        _fail(drop, a)
+    assert drop.extra_current_minutes == 0 and drop.can_earn()
+    assert not drop.can_earn(a) and not drop.campaign.can_earn(a)
+    assert drop.can_earn(b) and drop.campaign.can_earn(b)
+    assert drop._failed_channels[1] in drop.campaign.time_triggers
+    assert any("trying another channel (1/3)" in r.getMessage() for r in caplog.records)
+    drop._failed_channels[1] = datetime.now(timezone.utc) - timedelta(seconds=1)
+    assert drop.can_earn(a)
 
 
-@pytest.mark.parametrize("case", [
-    "progress", "reset", "claimed", "other_campaign", "below_cap", "expired", "ends_soon",
-])
-def test_uncredited_hold_is_not_set_or_kept(case):
-    first = _reload(_first())
-    if case == "expired":
-        first = _reload(first)
-        first._uncredited_until = datetime.now(timezone.utc) - timedelta(seconds=1)
-        first.extra_current_minutes = 0
-    if case == "below_cap":
-        first.extra_current_minutes = MAX_EXTRA_MINUTES - 1
-    reloaded = _campaign({"progress": 11, "reset": 0}.get(case, 10)).timed_drops["drop"]
-    if case == "claimed":
-        reloaded.is_claimed = True
-    elif case == "other_campaign":
-        reloaded.campaign.id = "other"
-    elif case == "ends_soon":
-        # 50 minutes left plus one cutoff of slack no longer fit before the end
-        reloaded.ends_at = datetime.now(timezone.utc) + timedelta(minutes=60)
-    if case not in ("below_cap", "expired"):
-        first.extra_current_minutes = MAX_EXTRA_MINUTES
-    reloaded.retain_uncredited_hold(first)
-    assert reloaded._uncredited_until is None
-    assert reloaded.can_earn() is (case != "claimed")
+def test_third_channel_holds_one_hour_then_doubles_capped(caplog):
+    drop = _drop()
+    waits = []
+    for _ in range(5):
+        for cid in range(UNCREDITED_CHANNELS):
+            assert drop._uncredited_until is None or cid == 0
+            with caplog.at_level(logging.INFO, logger="TwitchDrops"):
+                _fail(drop, _Chan(cid))
+        assert not drop.can_earn() and drop._failed_channels == {}
+        waits.append(drop._uncredited_until - datetime.now(timezone.utc))
+        drop._uncredited_until = None  # hold over
+    for wait, hours in zip(waits, (1, 2, 4, 6, 6)):
+        assert timedelta(hours=hours, minutes=-1) < wait <= timedelta(hours=hours)
+    assert waits[-1] <= UNCREDITED_RETRY
+    assert any("did not credit" in r.getMessage() and "3 channels" in r.getMessage() for r in caplog.records)
 
 
-def test_a_first_cutoff_older_than_the_retry_period_does_not_count():
-    first = _reload(_first())
-    first._uncredited_since -= UNCREDITED_RETRY
-    idle = _reload(first, capped=False)
-    assert idle._uncredited_since is None
-    second = _reload(idle)
-    assert second.can_earn() and second._uncredited_since is not None
-    assert not _reload(second).can_earn()
+def test_hold_is_a_time_trigger_and_ends_like_a_later_start():
+    drop = _drop()
+    for cid in range(3):
+        _fail(drop, _Chan(cid))
+    assert drop._uncredited_until in drop.campaign.time_triggers
+    assert not drop.campaign.can_earn_within(datetime.now(timezone.utc) + timedelta(minutes=30))
+    assert drop.campaign.can_earn_within(datetime.now(timezone.utc) + timedelta(hours=2))
 
 
-def test_a_first_cutoff_survives_a_reload_without_mining():
-    first = _reload(_first())
-    idle = _reload(first, capped=False)
-    assert idle._uncredited_since == first._uncredited_since
-    assert not _reload(idle).can_earn()
+def test_hold_respects_end_of_campaign_window():
+    drop = _drop()
+    # 50 minutes left plus one cutoff of slack no longer fit before the end
+    drop.ends_at = datetime.now(timezone.utc) + timedelta(minutes=60)
+    for cid in range(3):
+        _fail(drop, _Chan(cid))
+    assert drop._uncredited_until is None and drop._uncredited_strikes == 0 and drop.can_earn()
+    # a window ending in 1.5 h cuts the 1 h hold short
+    drop.ends_at = datetime.now(timezone.utc) + timedelta(minutes=50 + MAX_EXTRA_MINUTES + 20)
+    for cid in range(3):
+        _fail(drop, _Chan(cid))
+    left = drop._uncredited_until - datetime.now(timezone.utc)
+    assert timedelta(minutes=18) < left <= timedelta(minutes=20)
 
 
-@pytest.mark.parametrize(("left", "wanted"), [(timedelta(minutes=30), True), (timedelta(hours=2), False)])
-def test_a_hold_ends_like_a_later_start(left, wanted):
-    held = _reload(_reload(_first()))
-    held._uncredited_until = datetime.now(timezone.utc) + left
-    next_hour = datetime.now(timezone.utc) + timedelta(hours=1)
-    assert not held.can_earn() and not held.campaign.can_earn()
-    assert held.campaign.can_earn_within(next_hour) is wanted
-    assert held._uncredited_until in held.campaign.time_triggers
+def test_credit_resets_everything():
+    for credit in ("update", "claim_reload", "reload"):
+        drop = _drop()
+        for cid in range(3):
+            _fail(drop, _Chan(cid))
+        drop._failed_channels[9] = datetime.now(timezone.utc) + timedelta(hours=1)
+        assert drop._uncredited_until and drop._uncredited_strikes == 1
+        if credit == "update":
+            drop.update_minutes(12)  # works on a held drop too
+        else:
+            fresh = _campaign().timed_drops["drop"]
+            fresh.real_current_minutes = drop.real_current_minutes + (credit == "reload")
+            if credit == "claim_reload":
+                fresh.is_claimed = True
+            fresh.retain_uncredited_state(drop)
+            drop = fresh
+        assert drop._uncredited_until is None and drop._uncredited_strikes == 0
+        assert drop._failed_channels == {}
+
+
+def test_claim_resets():
+    drop = _drop()
+    for cid in range(3):
+        _fail(drop, _Chan(cid))
+    drop._uncredited_strikes = 2
+    drop._reset_uncredited()
+    assert drop._uncredited_strikes == 0 and drop.can_earn()
+
+
+def test_state_survives_a_reload_without_credit():
+    drop = _drop()
+    a = _Chan(1)
+    a.game = drop.campaign.game
+    _fail(drop, a)
+    fresh = _campaign().timed_drops["drop"]
+    fresh.retain_uncredited_state(drop)
+    assert not fresh.can_earn(a) and fresh._failed_channels == drop._failed_channels
+    for cid in (2, 3):
+        _fail(fresh, _Chan(cid))
+    reloaded = _campaign().timed_drops["drop"]
+    reloaded.retain_uncredited_state(fresh)
+    assert reloaded._uncredited_until == fresh._uncredited_until and not reloaded.can_earn()
+    assert reloaded._uncredited_strikes == 1
+    assert reloaded.uncredited_until == fresh._uncredited_until
+    other = _campaign().timed_drops["drop"]
+    other.campaign.id = "other"
+    other.retain_uncredited_state(fresh)
+    assert other._uncredited_until is None

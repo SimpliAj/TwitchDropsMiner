@@ -27,6 +27,8 @@ logger = logging.getLogger("TwitchDrops")
 
 class DropsCampaign:
     drop_type: type[TimedDrop] = TimedDrop
+    # Regular drops mark an uncrediting channel; reward campaigns keep their own hold.
+    marks_channels: bool = True
 
     def __init__(self, twitch: Twitch, data: JsonType, claimed_benefits: dict[str, datetime]):
         self._twitch: Twitch = twitch
@@ -72,6 +74,7 @@ class DropsCampaign:
                 (self.starts_at, self.ends_at),
                 *((d.starts_at, d.ends_at) for d in self.timed_drops.values()),
                 (d._uncredited_until for d in self.timed_drops.values() if d._uncredited_until),
+                *(d._failed_channels.values() for d in self.timed_drops.values()),
             )
         )
 
@@ -198,6 +201,10 @@ class DropsCampaign:
             and self.active  # campaign is active (and valid)
             and (
                 channel is None
+                or not any(d.channel_failed(channel) for d in self.drops)
+            )
+            and (
+                channel is None
                 or (  # channel isn't specified,
                     # or there's no ACL, or the channel is in the ACL
                     (not self.allowed_channels or channel in self.allowed_channels)
@@ -257,9 +264,10 @@ class DropsCampaign:
         if any(drop._bump_minutes(channel) for drop in self.drops):
             # Executes if any drop's extra_current_minutes reach MAX_ESTIMATED_MINUTES
             # TODO: Figure out a better way to handle this case
-            logger.info(
-                f'Campaign "{self.name}" ({self.game.name}): no progress reported by Twitch, switching channel'
-            )
+            if not self.marks_channels:
+                logger.info(
+                    f'Campaign "{self.name}" ({self.game.name}): no progress reported by Twitch, switching channel'
+                )
             self._twitch.change_state(State.CHANNEL_SWITCH)
         if (first_drop := self.first_drop) is not None:
             first_drop.display()

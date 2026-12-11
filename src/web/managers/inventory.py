@@ -67,6 +67,7 @@ class InventoryManager:
                     "claim_blocked": drop.claim_blocked,
                     "claim_held": drop.claim_held,
                     "waiting_for_claim": drop.waiting_for_claim,
+                    "uncredited_until": drop.uncredited_until and drop.uncredited_until.isoformat(),
                     "benefits": benefits_data,
                     "starts_at": drop.starts_at.isoformat(),
                     "ends_at": drop.ends_at.isoformat(),
@@ -129,6 +130,9 @@ class InventoryManager:
                             "claim_blocked": drop.claim_blocked,
                             "claim_held": drop.claim_held,
                             "waiting_for_claim": drop.waiting_for_claim,
+                            "uncredited_until": (
+                                drop.uncredited_until and drop.uncredited_until.isoformat()
+                            ),
                             "reward_grants": (
                                 drop.campaign.reward_grants
                                 if isinstance(drop.campaign, RewardCampaign) else None

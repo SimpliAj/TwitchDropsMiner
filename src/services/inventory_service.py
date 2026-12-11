@@ -558,7 +558,7 @@ class InventoryService:
                 continue
             for drop in campaign.drops:
                 if (previous := self._twitch._drops.get(drop.id)) is not None:
-                    drop.retain_uncredited_hold(previous)
+                    drop.retain_uncredited_state(previous)
         campaigns.sort(key=lambda c: c.active, reverse=True)
         campaigns.sort(key=lambda c: c.upcoming and c.starts_at or c.ends_at)
         campaigns.sort(key=lambda c: c.eligible, reverse=True)

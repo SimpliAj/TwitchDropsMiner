@@ -45,6 +45,10 @@ MAX_EXTRA_MINUTES = 15
 # A hold on a drop or reward goal Twitch did not credit through two extra-minute cutoffs
 # ends after this, so a short crediting outage never locks it out for good.
 UNCREDITED_RETRY = timedelta(hours=6)
+# A channel where a regular drop reached MAX_EXTRA_MINUTES uncredited is skipped this long.
+CHANNEL_UNCREDITED_RETRY = timedelta(hours=1)
+# This many different channels in a row without credit hold the drop itself (1 h, then doubling).
+UNCREDITED_CHANNELS = 3
 BASE_TOPICS = 2
 EXTRA_TOPICS = 4  # CommunityPoints (1) + idle StreamState (1) + buffer (2)
 MAX_WEBSOCKETS = 8

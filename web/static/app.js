@@ -6483,6 +6483,11 @@ function showCampaignDropsModal(campaignId, onlyRemaining) {
                 badge.textContent = cm.badge_claim_held || 'Claim on Twitch';
                 badge.title = cm.badge_claim_held_title || 'Auto-claim is off for this drop — claim it in your Twitch drops inventory';
                 badge.addEventListener('click', () => window.open('https://www.twitch.tv/drops/inventory', '_blank', 'noopener'));
+            } else if (drop.uncredited_until) {
+                const when = new Date(drop.uncredited_until).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+                badge.style.background = 'rgba(255,159,28,0.2)';
+                badge.style.color = '#C86A00';
+                badge.textContent = (cm.badge_uncredited || "Twitch isn't counting — next try {time}").replace('{time}', when);
             } else if (drop.waiting_for_claim) {
                 badge.style.background = 'rgba(160,160,180,0.18)';
                 badge.style.color = 'var(--ink-dim)';
