@@ -524,6 +524,7 @@ class GUIAutoClaim(TypedDict):
     default_help: str
     game_mode: str
     campaign_mode: str
+    modes_help: str
     inherit: str
     automatic: str
     manual: str

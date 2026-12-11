@@ -789,6 +789,7 @@
       "default_help": "When off, earned rewards stay in your Twitch inventory for you to claim. Game and campaign settings still apply.",
       "game_mode": "Game claim mode",
       "campaign_mode": "Campaign claim mode",
+      "modes_help": "Game: all campaigns of this game. Campaign: only this one, wins over the game. Inherit: use the setting above it (Settings → Mining).",
       "inherit": "Inherit ({mode})",
       "automatic": "Auto-claim",
       "manual": "Claim manually",

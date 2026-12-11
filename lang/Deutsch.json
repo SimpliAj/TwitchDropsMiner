@@ -777,6 +777,7 @@
       "default_help": "Wenn aus, bleiben verdiente Belohnungen in deinem Twitch-Inventar, bis du sie selbst einlöst. Spiel- und Kampagneneinstellungen gelten weiterhin.",
       "game_mode": "Einlösemodus für das Spiel",
       "campaign_mode": "Einlösemodus für die Kampagne",
+      "modes_help": "Spiel: alle Kampagnen dieses Spiels. Kampagne: nur diese, hat Vorrang vor dem Spiel. Übernehmen: nimmt die Einstellung darüber (Einstellungen → Mining).",
       "inherit": "Übernehmen ({mode})",
       "automatic": "Automatisch einlösen",
       "manual": "Manuell einlösen",

@@ -6466,6 +6466,8 @@ function showCampaignDropsModal(campaignId, onlyRemaining) {
         const reopen = () => showCampaignDropsModal(campaignId, onlyRemaining);
         modes.appendChild(claimModeSelect(campaign, 'games', reopen));
         modes.appendChild(claimModeSelect(campaign, 'campaigns', reopen));
+        modes.appendChild(makeElement('p', { class: 'claim-modes-help' }, tr('gui.auto_claim.modes_help',
+            'Game: all campaigns of this game. Campaign: only this one, wins over the game. Inherit: use the setting above it (Settings → Mining).')));
         modal.appendChild(modes);
     }
 
