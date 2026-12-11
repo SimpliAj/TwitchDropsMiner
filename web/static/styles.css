@@ -2589,6 +2589,9 @@ body.dark-mode .tab-button.active { color: var(--glitch-glow); }
 .cdm-drop-item { flex-direction: column; align-items: flex-start; gap: 0; }
 .wq-modal-close { position: absolute; top: 10px; right: 14px; background: none; border: none; color: var(--ink-dim); font-size: 1.4rem; cursor: pointer; line-height: 1; }
 .wq-modal-close:hover { color: var(--ink); }
+.claim-modes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 8px 12px; margin: 0 0 14px; font-size: 0.8rem; }
+.claim-mode { display: grid; gap: 4px; min-width: 0; color: var(--text-secondary); }
+.claim-mode select { width: 100%; padding: 6px 8px; border: 1px solid var(--border-color); border-radius: 4px; background: var(--bg-secondary); color: var(--text-primary); font: inherit; }
 .wq-modal-title { font-size: 0.95rem; font-weight: 700; margin-bottom: 14px; padding-right: 24px; color: var(--ink); font-family: var(--font-display); }
 .wq-modal-benefits { display: flex; flex-direction: column; gap: 10px; }
 .wq-modal-benefit { display: flex; align-items: center; gap: 12px; background: var(--panel-raised); border-radius: var(--r-md); padding: 10px 12px; }

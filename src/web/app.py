@@ -16,13 +16,13 @@ import time
 from collections import deque
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Annotated, Literal
 
 import socketio
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StringConstraints
 from starlette.middleware.base import BaseHTTPMiddleware
 
 from src.auth import browser_login
@@ -583,7 +583,18 @@ class ChannelSelectRequest(BaseModel):
     channel_id: int
 
 
+_ClaimId = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+
+
+class AutoClaimUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    enabled: StrictBool | None = None
+    games: dict[_ClaimId, StrictBool | None] = {}
+    campaigns: dict[_ClaimId, StrictBool | None] = {}
+
+
 class SettingsUpdate(BaseModel):
+    auto_claim: AutoClaimUpdate | None = None
     games_to_watch: list[str] | None = None
     dark_mode: bool | None = None
     language: str | None = None

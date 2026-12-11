@@ -641,6 +641,8 @@
       "badge_claim_manual_title": "Twitch verlangt für diesen Drop eine Integritätsprüfung — löse ihn selbst in deinem Twitch-Drops-Inventar ein",
       "manual_claim_header": "⚠ Manuell einzulösen ({n})",
       "manual_claim_hint": "Twitch verlangt eine Prüfung, die dieser Miner nicht bestehen kann — löse diese Drops selbst ein",
+      "badge_claim_held": "Auf Twitch einlösen",
+      "badge_claim_held_title": "Automatisches Einlösen ist für diesen Drop aus — löse ihn in deinem Twitch-Drops-Inventar ein",
       "manual_claim_button": "Twitch-Inventar öffnen",
       "badge_percent_left": "{pct}% · noch {mins} Min.",
       "badge_sub_only": "🔒 Nur mit Abo"
@@ -768,6 +770,18 @@
     },
     "console": {
       "toggle_title": "Log-Ausgabe ein-/ausblenden"
+    },
+    "auto_claim": {
+      "default_label": "Belohnungen automatisch einlösen",
+      "default_help": "Wenn aus, bleiben verdiente Belohnungen in deinem Twitch-Inventar, bis du sie selbst einlöst. Spiel- und Kampagneneinstellungen gelten weiterhin.",
+      "game_mode": "Einlösemodus für das Spiel",
+      "campaign_mode": "Einlösemodus für die Kampagne",
+      "inherit": "Übernehmen ({mode})",
+      "automatic": "Automatisch einlösen",
+      "manual": "Manuell einlösen",
+      "held": "Bereit zum Einlösen auf Twitch",
+      "waiting": "Wartet darauf, dass eine Voraussetzung eingelöst wird",
+      "save_error": "Einlöse-Einstellungen konnten nicht gespeichert werden. Versuche es erneut."
     },
     "health": {
       "login": "⚠️ Twitch-Anmeldung wartet",

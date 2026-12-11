@@ -1803,7 +1803,7 @@ function renderManualClaims() {
     const items = [];
     Object.values(state.campaigns).forEach(c => {
         (c.drops || []).forEach(d => {
-            if (d.claim_blocked && !d.is_claimed) items.push({ game: c.game_name, drop: d });
+            if ((d.claim_blocked || d.claim_held) && !d.is_claimed) items.push({ game: c.game_name, drop: d });
         });
     });
     panel.hidden = items.length === 0;
@@ -1811,7 +1811,9 @@ function renderManualClaims() {
     document.getElementById('manual-claim-title').textContent =
         (cm.manual_claim_header || '⚠ Ready to claim manually ({n})').replace('{n}', items.length);
     document.getElementById('manual-claim-hint').textContent =
-        cm.manual_claim_hint || "Twitch requires a check this miner can't pass — claim these yourself";
+        items.some(({ drop }) => drop.claim_blocked)
+            ? (cm.manual_claim_hint || "Twitch requires a check this miner can't pass — claim these yourself")
+            : tr('gui.auto_claim.held', 'Ready to claim on Twitch');
     document.getElementById('manual-claim-btn').textContent = cm.manual_claim_button || 'Open Twitch inventory';
     const list = document.getElementById('manual-claim-list');
     list.replaceChildren();
@@ -2298,6 +2300,8 @@ function updateSettingsUI(settings) {
     if (unknownLinkToggle) unknownLinkToggle.checked = settings.allow_unknown_link || false;
     const smallToggle = document.getElementById('prefer-small-streamers');
     if (smallToggle) smallToggle.checked = settings.prefer_small_streamers || false;
+    const autoClaimToggle = document.getElementById('auto-claim-default');
+    if (autoClaimToggle) autoClaimToggle.checked = settings.auto_claim?.enabled !== false;
     applyInventoryViewMode(settings.inventory_list_view || false);
     document.getElementById('connection-quality').value = settings.connection_quality || 1;
     document.getElementById('minimum-refresh-interval').value = settings.minimum_refresh_interval_minutes || 30;
@@ -3710,6 +3714,53 @@ async function saveSettingsPatch(patch) {
     } catch (error) {
         console.error('Failed to save settings:', error);
     }
+}
+
+async function saveAutoClaim(patch) {
+    try {
+        const response = await fetch(API_BASE + '/api/settings', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ auto_claim: patch })
+        });
+        const data = await response.json();
+        if (!response.ok || data.success !== true) throw new Error('save failed');
+        updateSettingsUI(data.settings);
+        return true;
+    } catch (error) {
+        addConsoleLine(tr('gui.auto_claim.save_error', 'Could not save claim settings. Try again.'));
+        updateSettingsUI(state.settings);
+        return false;
+    }
+}
+
+function claimModeSelect(campaign, scope, onSaved) {
+    const policy = state.settings.auto_claim || { enabled: true, games: {}, campaigns: {} };
+    const isGame = scope === 'games';
+    const id = isGame ? campaign.game_id : campaign.id;
+    const override = Object.hasOwn(policy[scope], id) ? policy[scope][id] : undefined;
+    const gameMode = Object.hasOwn(policy.games, campaign.game_id) ? policy.games[campaign.game_id] : policy.enabled;
+    const inheritedMode = isGame ? policy.enabled : gameMode;
+    const automatic = tr('gui.auto_claim.automatic', 'Auto-claim');
+    const manual = tr('gui.auto_claim.manual', 'Claim manually');
+    const select = makeElement('select', {});
+    [
+        ['inherit', tr('gui.auto_claim.inherit', 'Inherit ({mode})', { mode: inheritedMode ? automatic : manual })],
+        ['automatic', automatic],
+        ['manual', manual],
+    ].forEach(([value, label]) => select.appendChild(makeElement('option', { value }, label)));
+    select.value = override === undefined ? 'inherit' : override ? 'automatic' : 'manual';
+    select.addEventListener('change', async () => {
+        const value = select.value === 'inherit' ? null : select.value === 'automatic';
+        await saveAutoClaim({ [scope]: { [id]: value } });
+        onSaved();
+    });
+    const label = makeElement('label', { class: 'claim-mode' });
+    label.appendChild(makeElement('span', {}, isGame
+        ? tr('gui.auto_claim.game_mode', 'Game claim mode')
+        : tr('gui.auto_claim.campaign_mode', 'Campaign claim mode')));
+    label.appendChild(select);
+    return label;
 }
 
 async function _saveSettingsNow() {
@@ -5619,6 +5670,9 @@ document.addEventListener('DOMContentLoaded', () => {
         renderGamesToWatch();
         saveSettings();
     });
+    document.getElementById('auto-claim-default')?.addEventListener('change', (e) => {
+        saveAutoClaim({ enabled: e.target.checked });
+    });
     document.getElementById('prefer-small-streamers')?.addEventListener('change', (e) => {
         state.settings.prefer_small_streamers = e.target.checked;
         saveSettings();
@@ -6367,6 +6421,14 @@ function showCampaignDropsModal(campaignId, onlyRemaining) {
     sub.textContent = `${campaign.game_name} · ${onlyRemaining ? (cm.subtitle_remaining || 'Remaining drops') : (cm.subtitle_all || 'All drops')}`;
     modal.appendChild(sub);
 
+    if (typeof campaign.game_id === 'string') {
+        const modes = makeElement('div', { class: 'claim-modes' });
+        const reopen = () => showCampaignDropsModal(campaignId, onlyRemaining);
+        modes.appendChild(claimModeSelect(campaign, 'games', reopen));
+        modes.appendChild(claimModeSelect(campaign, 'campaigns', reopen));
+        modal.appendChild(modes);
+    }
+
     // Mirrors DropsCampaign.finished (campaign.py) / autoCleanWantedQueue: a drop
     // counts as done if claimed, sub-gated (Twitch never lets required_subs > 0
     // claim through without a real sub), or already hit 100% locally. Without this,
@@ -6414,6 +6476,17 @@ function showCampaignDropsModal(campaignId, onlyRemaining) {
                 badge.textContent = cm.badge_claim_manual || '⚠ Claim manually';
                 badge.title = cm.badge_claim_manual_title || 'Twitch requires an integrity check for this drop — claim it yourself in your Twitch drops inventory';
                 badge.addEventListener('click', () => window.open('https://www.twitch.tv/drops/inventory', '_blank', 'noopener'));
+            } else if (drop.claim_held) {
+                badge.style.background = 'rgba(255,159,28,0.2)';
+                badge.style.color = '#C86A00';
+                badge.style.cursor = 'pointer';
+                badge.textContent = cm.badge_claim_held || 'Claim on Twitch';
+                badge.title = cm.badge_claim_held_title || 'Auto-claim is off for this drop — claim it in your Twitch drops inventory';
+                badge.addEventListener('click', () => window.open('https://www.twitch.tv/drops/inventory', '_blank', 'noopener'));
+            } else if (drop.waiting_for_claim) {
+                badge.style.background = 'rgba(160,160,180,0.18)';
+                badge.style.color = 'var(--ink-dim)';
+                badge.textContent = tr('gui.auto_claim.waiting', 'Waiting for a prerequisite to be claimed');
             } else if (locallyEarned) {
                 badge.style.background = 'rgba(52,231,184,0.14)';
                 badge.style.color = '#1DA980';

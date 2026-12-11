@@ -64,6 +64,7 @@ class WebGUIManager:
             on_change=on_settings_change,
             on_scheduler_change=twitch._scheduler_service.trigger_check,
             on_predictions_enable=twitch._watch_service.subscribe_predictions_now,
+            on_auto_claim_change=self._refresh_claim_state,
         )
 
         # Selected channel tracking (set by web client)
@@ -72,6 +73,11 @@ class WebGUIManager:
 
         # Start message
         logger.info("Web GUI Manager initialized")
+
+    def _refresh_claim_state(self) -> None:
+        for campaign in self._twitch.inventory:
+            for drop in campaign.drops:
+                self.inv.update_drop(drop)
 
     def set_socketio(self, sio: AsyncServer):
         """Set the Socket.IO instance for real-time communication.

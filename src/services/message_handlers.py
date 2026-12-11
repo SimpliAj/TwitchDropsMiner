@@ -318,6 +318,9 @@ class MessageHandlerService:
                 )
                 return
 
+            if not drop.is_claimed and not drop.auto_claim_enabled:
+                drop.hold_claim(message["data"]["drop_instance_id"])
+                return
             drop.update_claim(message["data"]["drop_instance_id"])
             campaign = drop.campaign
             claimed = await drop.claim()

@@ -1,12 +1,16 @@
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
-from typing import TypedDict
+from typing import Any, TypedDict
 
 from yarl import URL
 
 from src.config import DEFAULT_LANG, SETTINGS_PATH
 from src.utils import json_load, json_save
+
+
+logger = logging.getLogger("TwitchDrops")
 
 
 class InventoryFilters(TypedDict):
@@ -25,7 +29,54 @@ class InventoryFilters(TypedDict):
     show_upcoming: bool
 
 
+class AutoClaimSettings(TypedDict):
+    enabled: bool
+    games: dict[str, bool]
+    campaigns: dict[str, bool]
+
+
+DEFAULT_AUTO_CLAIM: AutoClaimSettings = {"enabled": True, "games": {}, "campaigns": {}}
+
+
+class AutoClaimPolicy:
+    """Resolve claim preferences: a campaign override beats a game override beats the global default."""
+
+    @staticmethod
+    def merge(update: Any, current: AutoClaimSettings = DEFAULT_AUTO_CLAIM) -> AutoClaimSettings:
+        """Apply a sparse update (None clears an override) to a copy of current."""
+        if not isinstance(update, dict) or set(update) - {"enabled", "games", "campaigns"}:
+            raise ValueError("Invalid auto-claim settings")
+        enabled = update.get("enabled")
+        if enabled is None:
+            enabled = current["enabled"]
+        if not isinstance(enabled, bool):
+            raise ValueError("Invalid auto-claim setting")
+        merged: AutoClaimSettings = {"enabled": enabled, "games": {}, "campaigns": {}}
+        for scope in ("games", "campaigns"):
+            overrides = update.get(scope, {})
+            if not isinstance(overrides, dict):
+                raise ValueError("Invalid auto-claim overrides")
+            merged[scope] = dict(current[scope])
+            for identifier, value in overrides.items():
+                if not isinstance(identifier, str) or not identifier.strip():
+                    raise ValueError("Invalid auto-claim override ID")
+                if value is None:
+                    merged[scope].pop(identifier, None)
+                elif isinstance(value, bool):
+                    merged[scope][identifier] = value
+                else:
+                    raise ValueError("Invalid auto-claim override")
+        return merged
+
+    @staticmethod
+    def enabled_for(settings: AutoClaimSettings, game_id: int | str, campaign_id: str) -> bool:
+        return settings["campaigns"].get(
+            campaign_id, settings["games"].get(str(game_id), settings["enabled"])
+        )
+
+
 default_settings = {
+    "auto_claim": DEFAULT_AUTO_CLAIM,
     "connection_quality": 1,
     "dark_mode": False,
     "games_to_watch": [],
@@ -103,6 +154,7 @@ default_settings = {
 
 @dataclass
 class Settings:
+    auto_claim: AutoClaimSettings
     connection_quality: int
     dark_mode: bool
     games_to_watch: list[str]
@@ -163,6 +215,11 @@ class Settings:
     def load(self):
         # TODO: remvoe customized serde in the future
         settings = json_load(SETTINGS_PATH, default_settings, merge=True)
+        try:
+            settings["auto_claim"] = AutoClaimPolicy.merge(settings["auto_claim"])
+        except ValueError:
+            logger.warning("Invalid auto_claim in settings.json. Using the default.")
+            settings["auto_claim"] = AutoClaimPolicy.merge({})
         for key, value in settings.items():
             if value is URL:
                 setattr(self, key, str(value))

@@ -441,6 +441,13 @@
                 <div class="settings-panel" role="tabpanel" id="settings-panel-mining" aria-labelledby="settings-tab-mining" tabindex="0" hidden>
                 <div class="settings-grid">
                                     <section class="settings-section">
+                                        <label class="toggle-label">
+                                            <input type="checkbox" id="auto-claim-default" checked>
+                                            <span data-i18n="gui.auto_claim.default_label">Automatically claim rewards</span>
+                                            <span class="help-text" style="display:block;margin-top:2px;font-size:0.8em;" data-i18n="gui.auto_claim.default_help">When off, earned rewards stay in your Twitch inventory for you to claim. Game and campaign settings still apply.</span>
+                                        </label>
+                                    </section>
+                                    <section class="settings-section">
                                         <h2 id="settings-benefits-header">Mining Benefits</h2>
                                         <p id="settings-benefits-help" class="help-text">Select which types of drops you want to mine.</p>
                                         <div class="benefits-filter filter-checkboxes">

@@ -435,6 +435,8 @@ class GUICampaignModalOptional(TypedDict, total=False):
     manual_claim_header: str
     manual_claim_hint: str
     manual_claim_button: str
+    badge_claim_held: str
+    badge_claim_held_title: str
 
 
 class GUICampaignModal(GUICampaignModalOptional):
@@ -516,8 +518,22 @@ class GUIHealth(TypedDict):
     stall_resolved: str
 
 
+class GUIAutoClaim(TypedDict):
+    default_label: str
+    default_help: str
+    game_mode: str
+    campaign_mode: str
+    inherit: str
+    automatic: str
+    manual: str
+    held: str
+    waiting: str
+    save_error: str
+
+
 class GUIMessagesOptional(TypedDict, total=False):
     health: GUIHealth
+    auto_claim: GUIAutoClaim
 
 
 class GUIMessages(GUIMessagesOptional):

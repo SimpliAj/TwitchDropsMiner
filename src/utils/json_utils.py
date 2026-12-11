@@ -155,7 +155,8 @@ def merge_json(obj: JsonType, template: Mapping[Any, Any]) -> None:
         elif type(v) is not type(template[k]):
             # types don't match: overwrite from template
             obj[k] = template[k]
-        elif isinstance(v, dict):
+        elif isinstance(v, dict) and template[k]:
+            # An empty template dict is a free-form map (IDs as keys): keep its entries.
             assert isinstance(template[k], dict)
             merge_json(v, template[k])
     # ensure the object is not missing any keys

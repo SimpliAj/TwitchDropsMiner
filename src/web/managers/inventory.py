@@ -65,6 +65,8 @@ class InventoryManager:
                     "is_claimed": drop.is_claimed,
                     "can_claim": drop.can_claim,
                     "claim_blocked": drop.claim_blocked,
+                    "claim_held": drop.claim_held,
+                    "waiting_for_claim": drop.waiting_for_claim,
                     "benefits": benefits_data,
                     "starts_at": drop.starts_at.isoformat(),
                     "ends_at": drop.ends_at.isoformat(),
@@ -78,6 +80,7 @@ class InventoryManager:
         campaign_data = {
             "id": campaign.id,
             "name": campaign.name,
+            "game_id": str(campaign.game.id),
             "game_name": campaign.game.name,
             "game_box_art_url": campaign.game.icon_url,
             "campaign_url": campaign.campaign_url,
@@ -124,6 +127,8 @@ class InventoryManager:
                             "is_claimed": drop.is_claimed,
                             "can_claim": drop.can_claim,
                             "claim_blocked": drop.claim_blocked,
+                            "claim_held": drop.claim_held,
+                            "waiting_for_claim": drop.waiting_for_claim,
                             "reward_grants": (
                                 drop.campaign.reward_grants
                                 if isinstance(drop.campaign, RewardCampaign) else None

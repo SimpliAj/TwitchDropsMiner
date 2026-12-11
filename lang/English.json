@@ -687,6 +687,8 @@
       "manual_claim_header": "⚠ Ready to claim manually ({n})",
       "manual_claim_hint": "Twitch requires a check this miner can't pass — claim these yourself",
       "manual_claim_button": "Open Twitch inventory",
+      "badge_claim_held": "Claim on Twitch",
+      "badge_claim_held_title": "Auto-claim is off for this drop — claim it in your Twitch drops inventory",
       "badge_percent_left": "{pct}% · {mins}min left",
       "badge_sub_only": "🔒 Sub only"
     },
@@ -780,6 +782,18 @@
     },
     "console": {
       "toggle_title": "Toggle log output"
+    },
+    "auto_claim": {
+      "default_label": "Automatically claim rewards",
+      "default_help": "When off, earned rewards stay in your Twitch inventory for you to claim. Game and campaign settings still apply.",
+      "game_mode": "Game claim mode",
+      "campaign_mode": "Campaign claim mode",
+      "inherit": "Inherit ({mode})",
+      "automatic": "Auto-claim",
+      "manual": "Claim manually",
+      "held": "Ready to claim on Twitch",
+      "waiting": "Waiting for a prerequisite to be claimed",
+      "save_error": "Could not save claim settings. Try again."
     },
     "health": {
       "login": "⚠️ Twitch login is waiting",

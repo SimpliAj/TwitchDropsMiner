@@ -8,6 +8,7 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
 from src.config.reward_priority import RewardPriority
+from src.config.settings import AutoClaimPolicy
 from src.i18n.translator import _
 from src.models.game import Game
 from src.services.daily_watch import clamp_minutes
@@ -39,6 +40,7 @@ class SettingsManager:
         on_change: Callable[[], None] | None = None,
         on_scheduler_change: Callable[[], None] | None = None,
         on_predictions_enable: Callable[[], None] | None = None,
+        on_auto_claim_change: Callable[[], None] | None = None,
         reload_debounce_seconds: float = 1.0,
     ):
         self._broadcaster = broadcaster
@@ -47,6 +49,7 @@ class SettingsManager:
         self._on_change = on_change
         self._on_scheduler_change = on_scheduler_change
         self._on_predictions_enable = on_predictions_enable
+        self._on_auto_claim_change = on_auto_claim_change
         self._available_games: list[str] = []
         self._reload_debounce_seconds = reload_debounce_seconds
         # Debounces the on_change trigger (State.GAMES_UPDATE): a burst of saves —
@@ -95,6 +98,13 @@ class SettingsManager:
             settings_data: Dictionary of settings to update
         """
         should_trigger_update = False
+        auto_claim = settings_data.get("auto_claim")
+        if auto_claim is not None:
+            merged = AutoClaimPolicy.merge(auto_claim, self._settings.auto_claim)
+            if self.check_and_update_setting("auto_claim", merged, True):
+                should_trigger_update = True
+                if self._on_auto_claim_change:
+                    self._on_auto_claim_change()
         new_games = settings_data.get("games_to_watch")
         # With auto-prioritize the miner orders games by deadline itself, so a pure
         # reorder (the dashboard re-sorts on every visit) must not re-gather channels.

@@ -571,10 +571,12 @@ class Twitch:
                                 await drop.generate_claim()
                             if finalize_manual_claim(self, campaign, drop):
                                 continue
-                            if drop.can_claim:
+                            if drop.can_auto_claim:
                                 claimed = await drop.claim()
                                 if claimed:
                                     finalize_drop_claim(self, campaign, drop)
+                            elif drop.claim_held:
+                                self.gui.inv.update_drop(drop)
                 # figure out which games we want based on games_to_watch whitelist
                 self.wanted_games.clear()
                 games_to_watch: list[str] = self.settings.games_to_watch

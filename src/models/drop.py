@@ -11,6 +11,7 @@ from dateutil.parser import isoparse
 
 from src.config.constants import MAX_EXTRA_MINUTES, UNCREDITED_RETRY
 from src.config.operations import GQL_OPERATIONS
+from src.config.settings import AutoClaimPolicy
 from src.exceptions import GQLException
 from src.i18n import _
 from src.models.benefit import Benefit
@@ -175,6 +176,17 @@ class BaseDrop:
             and datetime.now(timezone.utc) < self.campaign.ends_at + timedelta(hours=24)
         )
 
+    @property
+    def auto_claim_enabled(self) -> bool:
+        policy = getattr(self._twitch.settings, "auto_claim", None)
+        return not isinstance(policy, dict) or AutoClaimPolicy.enabled_for(
+            policy, self.campaign.game.id, self.campaign.id  # type: ignore[arg-type]
+        )
+
+    @property
+    def can_auto_claim(self) -> bool:
+        return self.can_claim and self.auto_claim_enabled
+
     def update_claim(self, claim_id: str) -> None:
         """Update the claim ID for this drop."""
         self.claim_id = claim_id
@@ -203,6 +215,8 @@ class BaseDrop:
         if self.excluded:
             logger.info(f"Not claiming blacklisted/ignored drop: {self.name} ({self.id})")
             return False
+        if not self.auto_claim_enabled:
+            return self.is_claimed
         failed_at = _blocked_claims.get(self.id)
         if failed_at is not None and time.monotonic() - failed_at < BLOCKED_CLAIM_RETRY_SECONDS:
             return False
@@ -336,6 +350,28 @@ class TimedDrop(BaseDrop):
         return f"Drop({self.rewards_text()}{minutes}{additional})"
 
     @property
+    def claim_held(self) -> bool:
+        """A finished reward left for the user to claim on Twitch (manual claim mode)."""
+        return self.progress >= 1.0 and self.can_claim and not self.auto_claim_enabled
+
+    @property
+    def waiting_for_claim(self) -> bool:
+        """Blocked behind a prerequisite that is held for a manual claim."""
+        if self.is_claimed or self.auto_claim_enabled:
+            return False
+        pending = list(self.precondition_drops)
+        seen = {self.id}
+        while pending:
+            prerequisite = self.campaign.timed_drops.get(pending.pop())
+            if prerequisite is None or prerequisite.id in seen or prerequisite.is_claimed:
+                continue
+            seen.add(prerequisite.id)
+            if prerequisite.claim_held:
+                return True
+            pending.extend(prerequisite.precondition_drops)
+        return False
+
+    @property
     def current_minutes(self) -> int:
         return self.real_current_minutes + self.extra_current_minutes
 
@@ -434,6 +470,17 @@ class TimedDrop(BaseDrop):
                 finalize_drop_claim(self._twitch, self.campaign, self)
 
         asyncio.create_task(_do_claim())
+
+    def hold_claim(self, claim_id: str) -> None:
+        """Keep a finished drop for a manual claim: no claim request, no more watching for it."""
+        self.update_claim(claim_id)
+        self.real_current_minutes = self.required_minutes
+        self.extra_current_minutes = 0
+        if self.uses_minutes_cache:
+            drop_minutes_cache.update(self.id, self.real_current_minutes)
+        for drop in self.campaign.timed_drops.values():  # dependents now wait for this claim
+            drop._on_state_changed()
+        self._twitch.request_games_update()
 
     def _update_real_minutes(self, delta: int) -> None:
         if delta == 0 or self.real_current_minutes + delta < 0 or not self.can_earn():
