@@ -1,4 +1,5 @@
 import unittest
+from datetime import timedelta
 from collections import deque
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -43,6 +44,7 @@ class TestInventoryServiceChunkResilience(unittest.IsolatedAsyncioTestCase):
         twitch._campaigns = {}
         twitch._mnt_triggers = deque()
         twitch._state = None  # anything other than State.EXIT
+        twitch.settings.minimum_refresh_interval_minutes = 30
 
         # 25 campaigns -> two chunks of 20 and 5 (src.utils.chunk splits by 20)
         available_campaigns = [{"id": f"c{i}", "status": "ACTIVE"} for i in range(25)]
@@ -88,6 +90,7 @@ class TestInventoryServiceChunkResilience(unittest.IsolatedAsyncioTestCase):
         twitch = MagicMock()
         twitch.gui.status.update = MagicMock()
         twitch._mnt_task = None
+        twitch.settings.minimum_refresh_interval_minutes = 30
         twitch._maintenance_service.run_maintenance_task = AsyncMock()
 
         service = InventoryService(twitch)
@@ -145,6 +148,62 @@ class TestInventoryServiceCurrentUserNone(unittest.IsolatedAsyncioTestCase):
 
         with self.assertRaises(GQLException):
             await service._fetch_inventory()
+
+
+
+class TestInventoryFailureRetry(unittest.IsolatedAsyncioTestCase):
+    def _twitch(self):
+        twitch = MagicMock()
+        twitch._mnt_task = None
+        twitch.settings.minimum_refresh_interval_minutes = 30
+        twitch._maintenance_service.run_maintenance_task = AsyncMock()
+        return twitch
+
+    async def test_null_inventory_fields_raise_gql_exception(self):
+        for inventory in (None, {"dropCampaignsInProgress": [], "gameEventDrops": None}):
+            twitch = self._twitch()
+            twitch.gql_request = AsyncMock(
+                return_value={"data": {"currentUser": {"inventory": inventory}}}
+            )
+            with self.assertRaises(GQLException):
+                await InventoryService(twitch)._fetch_inventory()
+
+    async def test_retry_delay_doubles_up_to_the_interval_and_resets(self):
+        twitch = self._twitch()
+        service = InventoryService(twitch)
+        outcomes = [GQLException("x")] * 6 + [None, GQLException("x")]
+        with patch.object(InventoryService, "_fetch_inventory", side_effect=outcomes):
+            for outcome in outcomes:
+                if outcome is None:
+                    await service.fetch_inventory()
+                else:
+                    with self.assertRaises(GQLException):
+                        await service.fetch_inventory()
+                await twitch._mnt_task
+        delays = [c.args[0] for c in twitch._maintenance_service.run_maintenance_task.call_args_list]
+        self.assertEqual(
+            delays, [timedelta(minutes=m) for m in (2, 4, 8, 16, 30, 30)] + [None, timedelta(minutes=2)]
+        )
+
+    async def test_campaign_without_details_is_skipped(self):
+        twitch = self._twitch()
+        twitch.inventory = []
+        twitch._drops = {}
+        twitch._campaigns = {}
+        twitch._mnt_triggers = deque()
+        twitch.get_auth = AsyncMock(return_value=MagicMock(user_id="uid"))
+        in_progress = {"id": "c1", "name": "Partial", "game": {"id": "1", "name": "G"}}
+        twitch.gql_request = AsyncMock(side_effect=[
+            {"data": {"currentUser": {"inventory": {
+                "dropCampaignsInProgress": [in_progress], "gameEventDrops": [],
+            }}}},
+            {"data": {"currentUser": {"dropCampaigns": [{"id": "c1", "status": "ACTIVE"}]}}},
+            GQLException("service error"),
+        ])
+        service = InventoryService(twitch)
+        service.fetch_reward_campaigns = AsyncMock(return_value=[])
+        await service._fetch_inventory()
+        self.assertEqual(twitch.inventory, [])
 
 
 if __name__ == "__main__":

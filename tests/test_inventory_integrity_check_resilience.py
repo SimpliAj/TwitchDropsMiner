@@ -29,6 +29,7 @@ class TestInventoryIntegrityCheckResilience(unittest.IsolatedAsyncioTestCase):
         twitch = MagicMock()
         twitch.gui.status.update = MagicMock()
         twitch._mnt_task = None
+        twitch.settings.minimum_refresh_interval_minutes = 30
         twitch._maintenance_service.run_maintenance_task = AsyncMock()
 
         service = InventoryService(twitch)
@@ -55,6 +56,7 @@ class TestInventoryIntegrityCheckResilience(unittest.IsolatedAsyncioTestCase):
         twitch = MagicMock()
         twitch.gui.status.update = MagicMock()
         twitch._mnt_task = None
+        twitch.settings.minimum_refresh_interval_minutes = 30
         twitch._maintenance_service.run_maintenance_task = AsyncMock()
 
         service = InventoryService(twitch)

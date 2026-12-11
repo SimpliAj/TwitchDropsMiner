@@ -45,6 +45,9 @@ if TYPE_CHECKING:
 logger = logging.getLogger("TwitchDrops")
 _T = TypeVar("_T")
 
+# Delay before retrying an inventory fetch that failed; doubles per consecutive failure.
+INVENTORY_RETRY_DELAY = timedelta(minutes=2)
+
 
 def _as_list(value: object) -> list[Any]:
     """Treat anything that is not a list as empty, so a malformed entry is skipped."""
@@ -80,6 +83,7 @@ class InventoryService:
             twitch: The Twitch client instance
         """
         self._twitch = twitch
+        self._failed_fetches = 0
         # Reward grants, claims and stale readings per group; outlives reloads and failed ones.
         self._reward_ledger = RewardLedger()
         self._reward_user: str | int | None = None
@@ -376,9 +380,16 @@ class InventoryService:
         5. Updates GUI with campaign information
         6. Sets up maintenance triggers for campaign timing changes
         """
+        retry_after: timedelta | None = None
         try:
             await self._fetch_inventory()
+            self._failed_fetches = 0
         except GQLException as exc:
+            self._failed_fetches += 1
+            interval = timedelta(minutes=self._twitch.settings.minimum_refresh_interval_minutes)
+            retry_after = min(
+                INVENTORY_RETRY_DELAY * 2 ** min(self._failed_fetches - 1, 10), interval
+            )
             # "failed integrity check" / IntegrityCheckFailed on dropCampaigns:
             # ClientType.WEB's GQL requests need a real Client-Integrity token
             # (see _AuthState._ensure_integrity_token) that a browser JS
@@ -407,7 +418,7 @@ class InventoryService:
             if self._twitch._mnt_task is not None and not self._twitch._mnt_task.done():
                 self._twitch._mnt_task.cancel()
             self._twitch._mnt_task = asyncio.create_task(
-                self._twitch._maintenance_service.run_maintenance_task()
+                self._twitch._maintenance_service.run_maintenance_task(retry_after)
             )
 
     async def _fetch_inventory(self) -> None:
@@ -424,8 +435,11 @@ class InventoryService:
             # heartbeat gets rescheduled regardless (see the finally: above), so this
             # just delays the fetch to the next periodic retry instead of crashing.
             raise GQLException("Inventory query returned currentUser=None (transient Twitch-side error)")
-        inventory: JsonType = current_user["inventory"]
-        ongoing_campaigns: list[JsonType] = inventory["dropCampaignsInProgress"] or []
+        inventory: JsonType | None = current_user.get("inventory")
+        # The same "server error" can null just the inventory or its claimed benefits.
+        if not isinstance(inventory, dict) or not isinstance(inventory.get("gameEventDrops"), list):
+            raise GQLException("Inventory query returned no inventory data (transient Twitch-side error)")
+        ongoing_campaigns: list[JsonType] = inventory.get("dropCampaignsInProgress") or []
 
         # this contains claimed benefit edge IDs, not drop IDs
         claimed_benefits: dict[str, datetime] = {
@@ -479,6 +493,7 @@ class InventoryService:
             for campaigns_chunk in chunk(available_campaigns.items(), 20)
         ]
 
+        detailed: set[str] = set()
         try:
             for coro in asyncio.as_completed(fetch_campaigns_tasks):
                 try:
@@ -495,6 +510,7 @@ class InventoryService:
                         self._twitch._auth_state.reject_integrity_token()
                     continue
                 # merge the inventory and campaigns datas together
+                detailed.update(chunk_campaigns_data)
                 inventory_data = GQLClient.merge_data(inventory_data, chunk_campaigns_data)
         except Exception:
             # asyncio.as_completed doesn't cancel tasks on errors
@@ -519,6 +535,11 @@ class InventoryService:
             except Exception as exc:
                 logger.warning(f"Could not merge feed data for campaign {campaign_id}: {exc}")
                 inventory_data[campaign_id] = existing or forged
+
+        # An available campaign without details (failed batch or null reply) may lack its
+        # channel allowlist, so it is not built from Inventory data alone.
+        for campaign_id in available_campaigns.keys() - detailed - public_records.keys():
+            inventory_data.pop(campaign_id, None)
 
         # filter out invalid campaigns
         for campaign_id in list(inventory_data.keys()):

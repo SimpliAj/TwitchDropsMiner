@@ -24,6 +24,7 @@ from src.config.paths import _ACCOUNT_DATA_DIR
 from src.diagnostics import Diagnostics
 from src.exceptions import (
     ExitRequest,
+    GQLException,
     MinerException,
     RequestException,
 )
@@ -71,6 +72,7 @@ class Twitch:
         self.diagnostics = Diagnostics(_ACCOUNT_DATA_DIR)
         # State management
         self._state: State = State.IDLE
+        self._inventory_loaded = False
         self._state_change = asyncio.Event()
         self.wanted_games: list[Game] = []
         self.inventory: list[DropsCampaign] = []
@@ -534,15 +536,22 @@ class Twitch:
             elif self._state is State.INVENTORY_FETCH:
                 # ensure the websocket is running
                 await self.websocket.start()
-                await self.fetch_inventory()
-                asyncio.create_task(
-                    self._campaign_alert_service.check_and_alert(list(self.inventory))
-                )
-                self.gui.set_games({campaign.game for campaign in self.inventory})
-                # Broadcast unwanted items (based on settings)
-                self.gui.broadcast_wanted_items()
-                # Save state on every inventory fetch
-                self.change_state(State.GAMES_UPDATE)
+                try:
+                    await self.fetch_inventory()
+                except GQLException:
+                    # The maintenance task retries shortly; keep any inventory we already have.
+                    logger.warning("Inventory fetch failed; retrying in a few minutes")
+                    self.change_state(State.GAMES_UPDATE if self._inventory_loaded else State.IDLE)
+                else:
+                    self._inventory_loaded = True
+                    asyncio.create_task(
+                        self._campaign_alert_service.check_and_alert(list(self.inventory))
+                    )
+                    self.gui.set_games({campaign.game for campaign in self.inventory})
+                    # Broadcast unwanted items (based on settings)
+                    self.gui.broadcast_wanted_items()
+                    # Save state on every inventory fetch
+                    self.change_state(State.GAMES_UPDATE)
             elif self._state is State.GAMES_UPDATE:
                 # claim drops from expired and active campaigns
                 logger.info("Checking for claimable drops")
