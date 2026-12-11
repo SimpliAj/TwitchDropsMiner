@@ -67,6 +67,7 @@ default_settings = {
     "daily_watch_games": [],
     "daily_watch_minutes": 60,
     "priority_list_only": True,
+    "badges_any_game": False,
     "reward_priority_enabled": False,
     "reward_priority": ["DIRECT_ENTITLEMENT", "BADGE", "EMOTE", "UNKNOWN"],
     "scheduler_enabled": False,
@@ -124,6 +125,7 @@ class Settings:
     daily_watch_games: list[str]
     daily_watch_minutes: int
     priority_list_only: bool
+    badges_any_game: bool
     reward_priority_enabled: bool
     reward_priority: list[str]
     scheduler_enabled: bool

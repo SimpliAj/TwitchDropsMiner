@@ -180,6 +180,9 @@ class SettingsManager:
             "priority_list_only", settings_data.get("priority_list_only"), True
         )
         should_trigger_update |= self.check_and_update_setting(
+            "badges_any_game", settings_data.get("badges_any_game"), True
+        )
+        should_trigger_update |= self.check_and_update_setting(
             "reward_priority_enabled", settings_data.get("reward_priority_enabled"), True
         )
         reward_priority = settings_data.get("reward_priority")

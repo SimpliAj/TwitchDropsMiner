@@ -606,6 +606,7 @@ class SettingsUpdate(BaseModel):
     daily_watch_games: list[str] | None = None
     daily_watch_minutes: int | None = None
     priority_list_only: bool | None = None
+    badges_any_game: bool | None = None
     reward_priority_enabled: bool | None = None
     reward_priority: list[str] | None = None
     scheduler_enabled: bool | None = None

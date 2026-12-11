@@ -153,3 +153,29 @@ if __name__ == "__main__":
 
     def test_without_auto_prioritize_reward_type_still_sorts_first(self):
         self.assertEqual(self._deadline_case(False), ["BadgeLate", "ItemSoon"])
+
+
+class TestBadgesAnyGame(unittest.TestCase):
+    def test_list_only_falls_back_for_badges_but_not_items(self):
+        settings = MagicMock()
+        settings.games_to_watch = ["Watched"]
+        settings.preferred_games = []
+        settings.drop_name_blacklist = []
+        settings.blacklisted_drop_ids = []
+        settings.mining_benefits = {"BADGE": True, "DIRECT_ENTITLEMENT": True, "UNKNOWN": True}
+        settings.priority_list_only = True
+        settings.auto_prioritize = False
+        settings.reward_priority_enabled = False
+        campaigns = [
+            _campaign(1, "Watched", 100, "DIRECT_ENTITLEMENT"),
+            _campaign(2, "ItemOnly", 5, "DIRECT_ENTITLEMENT"),
+            _campaign(3, "BadgeGame", 20),
+            _campaign(4, "OtherGame", 30, "UNKNOWN"),
+        ]
+        names = lambda: [g.name for g in StreamSelector().get_wanted_games(settings, campaigns)]
+        settings.badges_any_game = False
+        self.assertEqual(names(), ["Watched"])
+        settings.badges_any_game = True
+        self.assertEqual(names(), ["Watched", "BadgeGame", "OtherGame"])
+        settings.priority_list_only = False
+        self.assertEqual(names(), ["Watched", "ItemOnly", "BadgeGame", "OtherGame"])

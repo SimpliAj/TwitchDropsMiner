@@ -11,6 +11,7 @@ from src.models.game import Game
 # in-game items last. Games are grouped by the highest-priority benefit type
 # they still have wanted/unclaimed, then ordered within each group by the
 # existing games_to_watch/end-date order (see _get_wanted_game_tree).
+_ANY_GAME_TYPES = frozenset({"BADGE", "EMOTE", "UNKNOWN"})
 _BENEFIT_CATEGORY_ORDER = {"BADGE": 0, "EMOTE": 1, "UNKNOWN": 2, "DIRECT_ENTITLEMENT": 3}
 
 
@@ -90,7 +91,9 @@ class StreamSelector:
             preferred_only.sort(key=lambda g: preferred_end_time.get(g, far_future))
             all_game_names.extend(preferred_only)
 
-        def build(game_names: list[str], fallback: bool = False) -> list[dict]:
+        def build(
+            game_names: list[str], fallback: bool = False, types: frozenset[str] | None = None
+        ) -> list[dict]:
             built: list[dict] = []
             for game_name in game_names:
                 wanted_campaigns = []
@@ -122,7 +125,9 @@ class StreamSelector:
                         filtered_benefits = [
                             {"name": b.name, "image_url": b.image_url, "type": b.type.name}
                             for b in drop.benefits
-                            if b.is_wanted(mining_benefits) and not drop.is_claimed
+                            if b.is_wanted(mining_benefits)
+                            and not drop.is_claimed
+                            and (types is None or b.type.name in types)
                         ]
 
                         if len(filtered_benefits) > 0:
@@ -191,7 +196,11 @@ class StreamSelector:
         # campaign is appended after the (already sorted) list, soonest campaign
         # end first. Appending after the category sort keeps them below every
         # games_to_watch/preferred game in get_priority().
-        if not getattr(settings, "priority_list_only", True):
+        # badges_any_game: with the list-only switch on, still fall back to other
+        # games, but only for their badge/emote/other rewards, never game items.
+        list_only = getattr(settings, "priority_list_only", True)
+        badges_any = getattr(settings, "badges_any_game", False) is True
+        if not list_only or badges_any:
             other_end_time: dict[str, datetime] = {}
             for campaign in campaigns:
                 name = campaign.game.name
@@ -200,7 +209,11 @@ class StreamSelector:
                 if name not in other_end_time or campaign.ends_at < other_end_time[name]:
                     other_end_time[name] = campaign.ends_at
             wanted_games.extend(
-                build(sorted(other_end_time, key=other_end_time.__getitem__), fallback=True)
+                build(
+                    sorted(other_end_time, key=other_end_time.__getitem__),
+                    fallback=True,
+                    types=_ANY_GAME_TYPES if list_only else None,
+                )
             )
         return wanted_games
 

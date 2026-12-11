@@ -2410,6 +2410,8 @@ function updateSettingsUI(settings) {
 
     const priorityListOnlyEl = document.getElementById('priority-list-only');
     if (priorityListOnlyEl) priorityListOnlyEl.checked = settings.priority_list_only !== false;
+    const badgesAnyGameEl = document.getElementById('badges-any-game');
+    if (badgesAnyGameEl) badgesAnyGameEl.checked = settings.badges_any_game === true;
 
     renderPreferredGames(settings.preferred_games || []);
     renderPreferredWaiting();
@@ -3752,6 +3754,7 @@ async function _saveSettingsNow() {
         daily_watch_games: state.settings.daily_watch_games || [],
         daily_watch_minutes: parseInt(document.getElementById('daily-watch-minutes')?.value, 10) || 60,
         priority_list_only: document.getElementById('priority-list-only')?.checked ?? true,
+        badges_any_game: document.getElementById('badges-any-game')?.checked ?? false,
         reward_priority_enabled: document.getElementById('reward-priority-enabled')?.checked ?? false,
         reward_priority: getRewardPriority(),
         auto_add_excluded_games: state.settings.auto_add_excluded_games || [],

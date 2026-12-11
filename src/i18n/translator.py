@@ -255,6 +255,8 @@ class GUISettingsOptional(TypedDict, total=False):
     discord_health_webhook_help: str
     priority_list_only: str
     priority_list_only_help: str
+    badges_any_game: str
+    badges_any_game_help: str
     reward_priority: NotRequired[str]
     reward_priority_help: NotRequired[str]
     reward_priority_enable: NotRequired[str]
