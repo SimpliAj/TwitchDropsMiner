@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING
 
 from dateutil.parser import isoparse
 
-from src.config.constants import MAX_EXTRA_MINUTES
+from src.config.constants import MAX_EXTRA_MINUTES, UNCREDITED_RETRY
 from src.exceptions import ExitRequest, LoginException, RequestException
 from src.models.campaign import DropsCampaign
 from src.models.drop import TimedDrop
@@ -23,9 +23,6 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger("TwitchDrops")
 
-# A hold on a group Twitch never credits ends after this, so it never locks the group out
-# (Twitch's goals are daily).
-UNCREDITED_RETRY = timedelta(hours=6)
 # Each further hold in a row doubles the wait (6 h, 12 h, 24 h, ...), so a goal Twitch never
 # credits (e.g. a game-specific reward campaign) costs half an hour a day, then almost nothing.
 UNCREDITED_RETRY_MAX = timedelta(days=4)

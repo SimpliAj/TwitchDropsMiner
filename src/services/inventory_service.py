@@ -552,6 +552,13 @@ class InventoryService:
             for campaign_data in inventory_data.values()
         ]
         campaigns.extend(await self.fetch_reward_campaigns())
+        for campaign in campaigns:
+            # Reward groups keep their own hold (RewardLedger.uncredited).
+            if isinstance(campaign, RewardCampaign):
+                continue
+            for drop in campaign.drops:
+                if (previous := self._twitch._drops.get(drop.id)) is not None:
+                    drop.retain_uncredited_hold(previous)
         campaigns.sort(key=lambda c: c.active, reverse=True)
         campaigns.sort(key=lambda c: c.upcoming and c.starts_at or c.ends_at)
         campaigns.sort(key=lambda c: c.eligible, reverse=True)
