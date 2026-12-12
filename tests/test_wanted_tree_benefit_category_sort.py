@@ -1,9 +1,8 @@
 """
-The "Wanted Drop Queue" (Mining Benefits) list used to be ordered only by the
-games_to_watch order or by end date. oNeVPlus requested a combined sort:
-group games by benefit category first (badge, emote, other, item), then within
-each category keep the existing order (manual games_to_watch order, or
-end-date order if the user sorted games_to_watch that way).
+The "Wanted Drop Queue" used to be grouped by benefit category (badge, emote,
+other, item) first, as oNeVPlus requested. Since #52 that grouping only
+happens with "Order by reward type" on; with it off, the manual
+games_to_watch order is kept exactly.
 """
 import unittest
 from unittest.mock import MagicMock
