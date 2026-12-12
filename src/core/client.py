@@ -737,7 +737,9 @@ class Twitch:
                             channel._stream.drops_enabled = channel._has_earnable_drops()
                     new_channels.update(found)
                 followed_logins: set[str] = set()
+                idle_logins: list[str] = []
                 if getattr(self.settings, "prefer_followed_channels", False) is True:
+                    idle_logins = [login.lower() for login in self.settings.idle_channels]
                     followed_logins = await self._discover_followed_channels(new_channels)
                 # Filter account-specific bans before priority sorting and the tracking cap.
                 retained_channels = [channel for channel in (
@@ -757,7 +759,7 @@ class Twitch:
                 # NOTE: We can drop using the set now, because there's no more channels being added
                 ordered_channels: list[Channel] = ChannelService.order_by_viewers(
                     unbanned_channels, getattr(self.settings, "prefer_small_streamers", False) is True,
-                    followed_logins,
+                    followed_logins, idle_logins,
                 )
                 ordered_channels.sort(key=lambda ch: ch.acl_based, reverse=True)
                 ordered_channels.sort(key=self._channel_service.get_priority)
@@ -1028,11 +1030,13 @@ class Twitch:
     async def _discover_followed_channels(self, new_channels: set[Channel]) -> set[str]:
         """Add live followed channels playing a wanted game (with earnable drops) to new_channels (#51).
 
-        Returns the lowercase logins of followed channels. Costs one Helix request (GQL fallback:
+        Settings idle_channels are looked up the same way. Returns the lowercase logins of followed
+        and idle channels. Costs one Helix request (GQL fallback:
         one) plus one batched GetStreamInfo request per 20 followed logins not already listed.
         """
         try:
             followed = {login.lower() for login in await self._fetch_followed_live_logins()}
+            followed |= {login.lower() for login in self.settings.idle_channels}
             known = {ch._login.lower() for ch in new_channels}
             # Helix needs a scope our tokens lack, so this is usually the GQL list of all
             # follows (live or not); batched lookups keep that to a few requests.

@@ -104,17 +104,23 @@ class ChannelService:
         return self._twitch.wanted_games.index(game)
 
     @staticmethod
-    def order_by_viewers(channels, prefer_small: bool = False, followed: abc.Collection[str] = ()) -> list[Channel]:
+    def order_by_viewers(
+        channels, prefer_small: bool = False,
+        followed: abc.Collection[str] = (), idle: abc.Sequence[str] = (),
+    ) -> list[Channel]:
         """Online channels first; most viewers first, or fewest with prefer_small (issue #232).
 
         Channels whose login is in `followed` (lowercase) come first; the viewer order is the tie-break (#51).
+        Logins in `idle` (lowercase, ordered) come before other followed channels, in that order (#53).
         """
         if prefer_small:
             ordered = sorted(channels, key=lambda ch: (ch.viewers is None, ch.viewers or 0))
         else:
             ordered = sorted(channels, key=ChannelService.get_viewers_key, reverse=True)
-        if followed:
-            ordered.sort(key=lambda ch: ch._login.lower() not in followed)
+        if followed or idle:
+            rank = {login: i for i, login in reversed(list(enumerate(idle)))}
+            ordered.sort(key=lambda ch: rank.get(
+                ch._login.lower(), len(rank) if ch._login.lower() in followed else len(rank) + 1))
         return ordered
 
     @staticmethod

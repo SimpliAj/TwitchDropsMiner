@@ -412,7 +412,7 @@
       "prefer_small_streamers": "Kleine Streamer bevorzugen",
       "prefer_small_streamers_help": "Schaut den Kanal mit den wenigsten Zuschauern statt den größten. Der Drop-Fortschritt ist gleich.",
       "prefer_followed_channels": "Gefolgte Kanäle bevorzugen",
-      "prefer_followed_channels_help": "Wenn ein Kanal, dem du folgst, live ist und für die Drops passt, die du gerade farmst, schaust du ihn vor anderen Kanälen desselben Spiels."
+      "prefer_followed_channels_help": "Wenn ein Kanal, dem du folgst, live ist und für die Drops passt, die du gerade farmst, schaust du ihn vor anderen Kanälen desselben Spiels. Deine Idle-Kanäle kommen zuerst."
     },
     "help": {
       "about": "Über Twitch Drops Miner",

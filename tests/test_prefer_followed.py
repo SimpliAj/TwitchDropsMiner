@@ -34,8 +34,9 @@ def test_no_followed_unchanged():
     assert ChannelService.order_by_viewers(CHANNELS) == ChannelService.order_by_viewers(CHANNELS, False, set())
 
 
-def _client(logins, channels, wanted=("g",)):
+def _client(logins, channels, wanted=("g",), idle=()):
     t = object.__new__(Twitch)
+    t.settings = SimpleNamespace(idle_channels=list(idle))
     t.wanted_games = list(wanted)
     t.calls = 0
 
@@ -78,3 +79,24 @@ def test_discover_batches_lookups_by_20():
     t = _client([f"u{i:02}" for i in range(45)], {})
     asyncio.run(t._discover_followed_channels(set()))
     assert t.batches == [20, 20, 5]
+
+
+def test_idle_channels_first_in_list_order():
+    out = ChannelService.order_by_viewers(
+        CHANNELS, False, {"fsmall", "fbig", "mid"}, ["mid", "fsmall"],
+    )
+    assert [c.name for c in out] == ["mid", "fsmall", "fbig", "big"]
+
+
+def test_idle_without_followed_still_first_and_no_idle_unchanged():
+    assert [c.name for c in ChannelService.order_by_viewers(CHANNELS, False, (), ["mid"])] == ["mid", "big", "fbig", "fsmall"]
+    assert ChannelService.order_by_viewers(CHANNELS, True, {"fbig"}) == ChannelService.order_by_viewers(CHANNELS, True, {"fbig"}, ())
+
+
+def test_discover_looks_up_idle_channels_with_same_checks():
+    idle, wrong = _ch("idlech", 5), _ch("idlewg", 5, game="x")
+    t = _client([], {"idlech": idle, "idlewg": wrong}, idle=["IdleCh", "idlewg"])
+    pool = set()
+    followed = asyncio.run(t._discover_followed_channels(pool))
+    assert followed == {"idlech", "idlewg"}
+    assert pool == {idle}
