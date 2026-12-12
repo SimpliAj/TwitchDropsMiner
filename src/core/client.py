@@ -48,6 +48,7 @@ from src.services.stream_selector import StreamSelector
 from src.services.watch_service import WatchService, log_topic_limit
 from src.utils import (
     AwaitableValue,
+    chunk,
 )
 from src.utils.debug_memory import run_debug_memory_logger
 from src.websocket import WebsocketPool
@@ -1027,21 +1028,30 @@ class Twitch:
     async def _discover_followed_channels(self, new_channels: set[Channel]) -> set[str]:
         """Add live followed channels playing a wanted game (with earnable drops) to new_channels (#51).
 
-        Returns the lowercase logins of followed channels that are candidates. Costs one Helix
-        request (GQL fallback: one) plus one GetStreamInfo per followed login not already listed.
+        Returns the lowercase logins of followed channels. Costs one Helix request (GQL fallback:
+        one) plus one batched GetStreamInfo request per 20 followed logins not already listed.
         """
         try:
             followed = {login.lower() for login in await self._fetch_followed_live_logins()}
             known = {ch._login.lower() for ch in new_channels}
-            # shortcut: capped at 25 lookups per refresh, so very large live follow lists are partly skipped
-            todo = sorted(followed - known)[:25]
-            fetched = await asyncio.gather(*(self._fetch_idle_channel_by_login(login) for login in todo))
-            for channel in fetched:
-                if channel is None or channel.game is None or channel.game not in self.wanted_games:
-                    continue
-                channel._stream.drops_enabled = channel._has_earnable_drops()
-                if channel.drops_enabled:
-                    new_channels.add(channel)
+            # Helix needs a scope our tokens lack, so this is usually the GQL list of all
+            # follows (live or not); batched lookups keep that to a few requests.
+            todo = sorted(followed - known)
+            for batch in chunk(todo, 20):
+                responses = await self.gql_request(
+                    [GQL_OPERATIONS["GetStreamInfo"].with_variables({"channel": login}) for login in batch]
+                )
+                for login, response in zip(batch, responses, strict=False):
+                    try:
+                        channel = await self._channel_from_stream_info(login, response)
+                    except Exception:
+                        continue
+                    if channel is None or channel.game is None or channel.game not in self.wanted_games:
+                        continue
+                    channel._stream.drops_enabled = channel._has_earnable_drops()
+                    if channel.drops_enabled:
+                        new_channels.add(channel)
+                        logger.info(f"Followed channel live with drops: {channel.name} ({channel.game})")
             return followed
         except ExitRequest:
             raise
@@ -1126,7 +1136,6 @@ class Twitch:
 
     async def _fetch_idle_channel_by_login(self, login: str) -> Channel | None:
         """Fetch a specific channel by login and return it if online."""
-        from src.models.channel import Stream
         # Twitch logins are canonically lowercase; user-configured idle_channels
         # entries may carry whatever case the user typed/pasted (e.g. "Jynxzi").
         # Normalizing here keeps channel._login consistent with the lowercase
@@ -1138,20 +1147,25 @@ class Twitch:
             response = await self.gql_request(
                 GQL_OPERATIONS["GetStreamInfo"].with_variables({"channel": login})
             )
-            user_data = response["data"]["user"]
-            if not user_data or not user_data.get("stream"):
-                return None
-            channel = Channel(self, id=user_data["id"], login=login, display_name=user_data.get("displayName"))
-            channel.update_logo(user_data)
-            channel._stream = Stream.from_get_stream(channel, user_data)
-            if channel.game is not None:
-                from src.services.daily_watch import remember_box_art  # noqa: PLC0415
-
-                await remember_box_art(self, channel.game)
-            return channel
+            return await self._channel_from_stream_info(login, response)
         except Exception as exc:
             logger.debug(f"Idle channel fetch failed for {login}: {exc}")
             return None
+
+    async def _channel_from_stream_info(self, login: str, response: JsonType) -> Channel | None:
+        """Build an online Channel from a GetStreamInfo response, or None if offline."""
+        from src.models.channel import Stream
+        user_data = response["data"]["user"]
+        if not user_data or not user_data.get("stream"):
+            return None
+        channel = Channel(self, id=user_data["id"], login=login, display_name=user_data.get("displayName"))
+        channel.update_logo(user_data)
+        channel._stream = Stream.from_get_stream(channel, user_data)
+        if channel.game is not None:
+            from src.services.daily_watch import remember_box_art  # noqa: PLC0415
+
+            await remember_box_art(self, channel.game)
+        return channel
 
     async def _fetch_idle_channel(self) -> Channel | None:
         """Return the first online idle channel (manual list + optionally followed)."""

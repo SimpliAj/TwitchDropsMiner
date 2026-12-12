@@ -43,11 +43,18 @@ def _client(logins, channels, wanted=("g",)):
         t.calls += 1
         return logins
 
-    async def by_login(login):
+    t.batches = []
+
+    async def gql(ops):
+        t.batches.append(len(ops))
+        return [None] * len(ops)
+
+    async def from_info(login, response):
         return channels.get(login)
 
     t._fetch_followed_live_logins = live
-    t._fetch_idle_channel_by_login = by_login
+    t.gql_request = gql
+    t._channel_from_stream_info = from_info
     return t
 
 
@@ -65,3 +72,9 @@ def test_discover_none_followed_is_noop():
     pool = set()
     assert asyncio.run(t._discover_followed_channels(pool)) == set()
     assert pool == set()
+
+
+def test_discover_batches_lookups_by_20():
+    t = _client([f"u{i:02}" for i in range(45)], {})
+    asyncio.run(t._discover_followed_channels(set()))
+    assert t.batches == [20, 20, 5]

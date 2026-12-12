@@ -61,6 +61,7 @@ class TestIdleChannelLoginNormalized(unittest.IsolatedAsyncioTestCase):
                 },
             }}
         })
+        twitch._channel_from_stream_info = lambda login, resp: Twitch._channel_from_stream_info(twitch, login, resp)
 
         channel = await Twitch._fetch_idle_channel_by_login(twitch, "Jynxzi")
 
