@@ -363,3 +363,33 @@ def test_banned_current_channel_allows_fallback_at_tied_lowest_priority():
     assert WatchService(client).should_switch(allowed)
 
 
+
+
+def _earning_client(earn):
+    client = _client()
+    client.inventory[0].can_earn = lambda channel: earn[0]
+    return client
+
+
+def test_unearnable_watched_channel_switches_to_same_game_channel():
+    earn = [True]
+    client = _earning_client(earn)
+    watched, other = _channel(client, 1), _channel(client, 2)
+    client.watching_channel.set(watched)
+    client._channel_service.get_priority = lambda channel: 0
+    service = WatchService(client)
+    assert not service.should_switch(other)  # watched still earns: no same-priority switch
+    earn[0] = False
+    assert service.should_switch(other)
+
+
+def test_unearnable_watched_channel_switches_to_lower_priority_game():
+    earn = [True]
+    client = _earning_client(earn)
+    watched, other = _channel(client, 1), _channel(client, 2)
+    client.watching_channel.set(watched)
+    client._channel_service.get_priority = lambda channel: 0 if channel is watched else 5
+    service = WatchService(client)
+    assert not service.should_switch(other)
+    earn[0] = False
+    assert service.should_switch(other)
