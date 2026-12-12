@@ -561,7 +561,9 @@ async def _auto_resume_mode() -> None:
     cfg = _load_web_config()
     if cfg.get("last_mode") != "idle_watch":
         return
-    # Only resume if the miner isn't already doing something active
+    from src.config import State
+    if twitch_client._state is not State.IDLE:
+        return  # mining drops (or paused): never interrupt
     current_status = gui_manager.status.get().lower()
     if "💤" in current_status or "idle" in current_status:
         return  # Already idle-watching
@@ -1213,6 +1215,9 @@ async def idle_watch_resume():
     """Resume watching the last known idle channel, falling back to switch."""
     if not gui_manager or not twitch_client:
         raise HTTPException(status_code=503, detail="Not ready")
+    from src.config import State
+    if twitch_client._state is not State.IDLE:
+        return {"resumed": False, "reason": "mining"}
     cfg = _load_web_config()
     last_channel = cfg.get("last_idle_channel")
     if last_channel:
