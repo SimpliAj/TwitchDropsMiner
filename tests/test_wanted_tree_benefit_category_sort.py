@@ -59,22 +59,23 @@ class TestWantedTreeBenefitCategorySort(unittest.TestCase):
             "BADGE": True, "EMOTE": True, "UNKNOWN": True, "DIRECT_ENTITLEMENT": True,
         }
 
-    def test_groups_by_category_badge_emote_other_item(self):
-        # games_to_watch order is A, B, C — but category grouping should
-        # reorder to Badge(B), Emote(A), Other(D), Item(C).
-        self.settings.games_to_watch = ["GameA", "GameB", "GameC", "GameD"]
+    def test_manual_order_kept_when_reward_priority_off(self):
+        # Issue #52: no category grouping unless reward-type priority is on.
+        self.settings.games_to_watch = [
+            "Path of Exile 2", "Pokemon", "The Game Awards", "Guild Wars 2",
+        ]
         campaigns = [
-            _make_campaign("c1", "GameA", ["EMOTE"]),
-            _make_campaign("c2", "GameB", ["BADGE"]),
-            _make_campaign("c3", "GameC", ["DIRECT_ENTITLEMENT"]),
-            _make_campaign("c4", "GameD", ["UNKNOWN"]),
+            _make_campaign("c1", "Path of Exile 2", ["DIRECT_ENTITLEMENT"]),
+            _make_campaign("c2", "Pokemon", ["EMOTE"]),
+            _make_campaign("c3", "The Game Awards", ["BADGE"]),
+            _make_campaign("c4", "Guild Wars 2", ["DIRECT_ENTITLEMENT"]),
         ]
 
         result = self.selector.get_wanted_game_tree(self.settings, campaigns)
 
         self.assertEqual(
             [g["game_name"] for g in result],
-            ["GameB", "GameA", "GameD", "GameC"],
+            ["Path of Exile 2", "Pokemon", "The Game Awards", "Guild Wars 2"],
         )
 
     def test_preserves_games_to_watch_order_within_same_category(self):

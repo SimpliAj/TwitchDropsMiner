@@ -108,8 +108,8 @@ class TestWantedTreeWithRewardPriority(unittest.TestCase):
             c.ends_at = NOW + timedelta(hours=3)
         return [g["game_name"] for g in StreamSelector().get_wanted_game_tree(s, campaigns)]
 
-    def test_off_keeps_builtin_badge_first(self):
-        self.assertEqual(self._tree(enabled=False), ["GameB", "GameA", "Fallback"])
+    def test_off_keeps_manual_order(self):
+        self.assertEqual(self._tree(enabled=False), ["GameA", "GameB", "Fallback"])
 
     def test_on_item_first_and_fallback_stays_last(self):
         self.assertEqual(self._tree(enabled=True), ["GameA", "GameB", "Fallback"])

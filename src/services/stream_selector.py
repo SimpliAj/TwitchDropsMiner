@@ -167,20 +167,16 @@ class StreamSelector:
 
         wanted_games = build(all_game_names)
 
-        # Group by benefit category (badge, emote, other, item) first; within each
-        # category, keep the existing order (list.sort is stable), which is
-        # already either the manual games_to_watch order or the end-date order
-        # the frontend saved back into it (see sortGamesByEndDate in app.js).
-        # With the optional reward-type priority enabled, the user's order replaces
-        # the built-in one (this only reorders the selected/preferred group; the
-        # fallback games below are appended afterwards and stay behind it).
+        # Order is the manual games_to_watch order (or the end-date order the frontend
+        # saved back into it, see sortGamesByEndDate in app.js) unless the optional
+        # reward-type priority is on: then games are grouped by the user's reward-type
+        # order (stable, so the manual order breaks ties). This only reorders the
+        # selected/preferred group; the fallback games below are appended afterwards.
         reward_priority = RewardPriority(settings)
-        category_order = (
-            {name: i for i, name in enumerate(reward_priority.order)}
-            if reward_priority.enabled
-            else _BENEFIT_CATEGORY_ORDER
-        )
-        if getattr(settings, "auto_prioritize", False) is True and not reward_priority.enabled:
+        if reward_priority.enabled:
+            category_order = {name: i for i, name in enumerate(reward_priority.order)}
+            wanted_games.sort(key=lambda g: _game_group_category_rank(g["campaigns"], category_order))
+        elif getattr(settings, "auto_prioritize", False) is True:
             # Auto-prioritize promises the soonest deadline first, whatever the reward type.
             wanted_games.sort(
                 key=lambda g: min(
@@ -189,8 +185,6 @@ class StreamSelector:
                     if c.game.name.lower() == g["game_name"].lower() and c.can_earn_within(next_hour)
                 )
             )
-        else:
-            wanted_games.sort(key=lambda g: _game_group_category_rank(g["campaigns"], category_order))
 
         # Fallback: with priority_list_only off, every other game with an earnable
         # campaign is appended after the (already sorted) list, soonest campaign
