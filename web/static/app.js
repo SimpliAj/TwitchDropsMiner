@@ -2301,6 +2301,8 @@ function updateSettingsUI(settings) {
     if (unknownLinkToggle) unknownLinkToggle.checked = settings.allow_unknown_link || false;
     const smallToggle = document.getElementById('prefer-small-streamers');
     if (smallToggle) smallToggle.checked = settings.prefer_small_streamers || false;
+    const followedToggle = document.getElementById('prefer-followed-channels');
+    if (followedToggle) followedToggle.checked = settings.prefer_followed_channels || false;
     const autoClaimToggle = document.getElementById('auto-claim-default');
     if (autoClaimToggle) autoClaimToggle.checked = settings.auto_claim?.enabled !== false;
     renderAutoClaimExceptions();
@@ -3828,6 +3830,7 @@ async function _saveSettingsNow() {
         inventory_sort: document.getElementById('inventory-sort')?.value || 'default',
         allow_unknown_link: document.getElementById('allow-unknown-link')?.checked || false,
         prefer_small_streamers: document.getElementById('prefer-small-streamers')?.checked || false,
+        prefer_followed_channels: document.getElementById('prefer-followed-channels')?.checked || false,
         mining_benefits: {
             "DIRECT_ENTITLEMENT": document.getElementById('mining-benefit-item')?.checked,
             "BADGE": document.getElementById('mining-benefit-badge')?.checked,
@@ -5715,6 +5718,10 @@ document.addEventListener('DOMContentLoaded', () => {
     });
     document.getElementById('prefer-small-streamers')?.addEventListener('change', (e) => {
         state.settings.prefer_small_streamers = e.target.checked;
+        saveSettings();
+    });
+    document.getElementById('prefer-followed-channels')?.addEventListener('change', (e) => {
+        state.settings.prefer_followed_channels = e.target.checked;
         saveSettings();
     });
     document.getElementById('inventory-mining-btn')?.addEventListener('click', () => setNowMining(!nowMiningOnly));

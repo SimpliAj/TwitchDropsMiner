@@ -608,6 +608,7 @@ class SettingsUpdate(BaseModel):
     inventory_sort: Literal["default", "ending", "progress"] | None = None
     allow_unknown_link: bool | None = None
     prefer_small_streamers: bool | None = None
+    prefer_followed_channels: bool | None = None
     mining_benefits: dict[str, bool] | None = None
     claim_channel_points: bool | None = None
     idle_channels: list[str] | None = None

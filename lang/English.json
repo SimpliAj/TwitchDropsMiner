@@ -329,7 +329,9 @@
       "no_games_found": "No games found",
       "languages_failed": "Failed to load languages",
       "prefer_small_streamers": "Prefer small streamers",
-      "prefer_small_streamers_help": "Watch the channel with the fewest viewers instead of the biggest. Drop progress is the same."
+      "prefer_small_streamers_help": "Watch the channel with the fewest viewers instead of the biggest. Drop progress is the same.",
+      "prefer_followed_channels": "Prefer followed channels",
+      "prefer_followed_channels_help": "When a channel you follow is live and eligible for the drops you are mining, watch it before other channels of the same game."
     },
     "help": {
       "about": "About Twitch Drops Miner",

@@ -234,6 +234,8 @@ class GUISettingsOptional(TypedDict, total=False):
     restart_reason_manual: str
     prefer_small_streamers: str
     prefer_small_streamers_help: str
+    prefer_followed_channels: str
+    prefer_followed_channels_help: str
     blacklist_ids_placeholder: str
     blacklist_placeholder: str
     blacklisted_games_placeholder: str

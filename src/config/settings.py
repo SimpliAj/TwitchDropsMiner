@@ -85,6 +85,7 @@ default_settings = {
     "inventory_sort": "default",
     "allow_unknown_link": False,
     "prefer_small_streamers": False,
+    "prefer_followed_channels": False,
     "inventory_filters": {
         "game_name_search": [],
         "show_active": False,
@@ -163,6 +164,7 @@ class Settings:
     inventory_sort: str
     allow_unknown_link: bool
     prefer_small_streamers: bool
+    prefer_followed_channels: bool
     inventory_filters: InventoryFilters
     minimum_refresh_interval_minutes: int
     mining_benefits: dict[str, bool]

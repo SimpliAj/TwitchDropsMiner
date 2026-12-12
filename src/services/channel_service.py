@@ -104,11 +104,18 @@ class ChannelService:
         return self._twitch.wanted_games.index(game)
 
     @staticmethod
-    def order_by_viewers(channels, prefer_small: bool = False) -> list[Channel]:
-        """Online channels first; most viewers first, or fewest with prefer_small (issue #232)."""
+    def order_by_viewers(channels, prefer_small: bool = False, followed: abc.Collection[str] = ()) -> list[Channel]:
+        """Online channels first; most viewers first, or fewest with prefer_small (issue #232).
+
+        Channels whose login is in `followed` (lowercase) come first; the viewer order is the tie-break (#51).
+        """
         if prefer_small:
-            return sorted(channels, key=lambda ch: (ch.viewers is None, ch.viewers or 0))
-        return sorted(channels, key=ChannelService.get_viewers_key, reverse=True)
+            ordered = sorted(channels, key=lambda ch: (ch.viewers is None, ch.viewers or 0))
+        else:
+            ordered = sorted(channels, key=ChannelService.get_viewers_key, reverse=True)
+        if followed:
+            ordered.sort(key=lambda ch: ch._login.lower() not in followed)
+        return ordered
 
     @staticmethod
     def get_viewers_key(channel: Channel) -> int:

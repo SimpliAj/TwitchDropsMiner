@@ -233,6 +233,9 @@ class SettingsManager:
         should_trigger_update |= self.check_and_update_setting(
             "prefer_small_streamers", settings_data.get("prefer_small_streamers"), True
         )
+        should_trigger_update |= self.check_and_update_setting(
+            "prefer_followed_channels", settings_data.get("prefer_followed_channels"), True
+        )
         self.check_and_update_setting(
             "auto_prioritize", settings_data.get("auto_prioritize")
         )
