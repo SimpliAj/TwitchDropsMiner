@@ -1018,15 +1018,15 @@ function renderChannels() {
 
     // Get the games to watch list from settings
     const gamesToWatch = state.settings.games_to_watch || [];
-    const gamesToWatchSet = new Set(gamesToWatch);
+    // watch list, preferred games and every game in the wanted queue (incl. fallback), case-insensitive
+    const shownGames = new Set([
+        ...gamesToWatch, ...(state.settings.preferred_games || []), ..._wantedTree.map(g => g.game_name),
+    ].map(g => String(g).toLowerCase()));
 
-    // Filter channels to only include those playing games in the watch list
-    const filteredChannels = channels.filter(channel => {
-        const gameName = channel.game;
-        // Include channels if: they have a game AND it's in the watch list
-        // OR if the watch list is empty (show all)
-        return gamesToWatch.length === 0 || (gameName && gamesToWatchSet.has(gameName));
-    });
+    // The watched channel is always shown; an empty watch list shows everything
+    const filteredChannels = channels.filter(channel =>
+        gamesToWatch.length === 0 || channel.watching
+        || (channel.game && shownGames.has(channel.game.toLowerCase())));
 
     if (filteredChannels.length === 0) {
         const emptyMsg = t.gui?.channels?.no_channels_for_games || 'No channels found for selected games...';
@@ -1062,12 +1062,19 @@ function renderChannels() {
         if (camp) group.icon = camp.game_box_art_url;
     });
 
-    // Sort games: prioritize games with watching channels, then by total viewers
+    // Sort games: watching first, then wanted-queue order, then total viewers
+    const queueRank = name => {
+        const i = _wantedTree.findIndex(g => (g.game_name || '').toLowerCase() === (name || '').toLowerCase());
+        return i < 0 ? Infinity : i;
+    };
     const sortedGames = Object.entries(gameGroups).sort(([idA, groupA], [idB, groupB]) => {
         const hasWatchingA = groupA.channels.some(ch => ch.watching);
         const hasWatchingB = groupB.channels.some(ch => ch.watching);
 
         if (hasWatchingA !== hasWatchingB) return hasWatchingB ? 1 : -1;
+
+        const rankA = queueRank(groupA.name), rankB = queueRank(groupB.name);
+        if (rankA !== rankB) return rankA < rankB ? -1 : 1;
 
         // Sum total viewers for each game
         const totalViewersA = groupA.channels.reduce((sum, ch) => sum + (ch.viewers || 0), 0);
@@ -3103,9 +3110,9 @@ function handleDragOver(e) {
 
     const target = e.target.closest('.sortable-item');
     // only reorder within the list the item came from, never move it into another list
-    if (target && target !== draggedElement && draggedElement && target.parentNode === draggedElement.parentNode) {
+    if (target && target.draggable && target !== draggedElement && draggedElement && target.parentNode === draggedElement.parentNode) {
         const container = target.parentNode;
-        const allItems = [...container.querySelectorAll('.sortable-item')];
+        const allItems = [...container.querySelectorAll('.sortable-item')].filter(i => i.draggable);
         const draggedIndex = allItems.indexOf(draggedElement);
         const targetIndex = allItems.indexOf(target);
 
@@ -6263,6 +6270,27 @@ function updateWantedProgress(dropId, currentMinutes) {
 
 let _pendingWantedTree = null;
 
+// Wanted-queue rows that sit on games_to_watch, in queue order (the only ones that can move).
+function movableWantedGames() {
+    const watch = new Set((state.settings.games_to_watch || []).map(g => g.toLowerCase()));
+    return _wantedTree.filter(g => !g.fallback && watch.has((g.game_name || '').toLowerCase())).map(g => g.game_name);
+}
+
+// Put the given queue order into the games_to_watch slots those games occupy (inactive games
+// in between keep their place), save, and re-render queue + channels without waiting for a push.
+function applyWantedOrder(names) {
+    const lower = names.map(n => n.toLowerCase());
+    const games = [...(state.settings.games_to_watch || [])];
+    const slots = games.map((g, i) => (lower.includes(g.toLowerCase()) ? i : -1)).filter(i => i >= 0);
+    const byLower = new Map(games.map(g => [g.toLowerCase(), g]));
+    slots.forEach((slot, k) => { games[slot] = byLower.get(lower[k]); });
+    state.settings.games_to_watch = games;
+    saveSettings();
+    renderGamesToWatch();
+    const rank = g => { const i = lower.indexOf((g.game_name || '').toLowerCase()); return i < 0 ? Infinity : i; };
+    renderWantedItems([..._wantedTree].sort((a, b) => rank(a) - rank(b)));
+}
+
 function renderWantedItems(tree) {
     const container = document.getElementById('wanted-items-list');
     if (!container) return;
@@ -6270,6 +6298,7 @@ function renderWantedItems(tree) {
     if (container.querySelector('.dragging')) { _pendingWantedTree = tree || []; return; }
     _pendingWantedTree = null;
     _wantedTree = tree || [];
+    renderChannels();
     if (nowMiningOnly) renderInventory();
     // Keep rows the user expanded open across re-renders (first row opens by default on first render only).
     const hadRows = container.querySelector('.wq-row') !== null;
@@ -6297,6 +6326,8 @@ function renderWantedItems(tree) {
         return;
     }
 
+    // Only rows on the watch list can be moved; fallback and preferred-only rows stay put.
+    const movable = movableWantedGames();
     tree.forEach((gameGroup, index) => {
         const totalDrops = gameGroup.campaigns.reduce((n, c) => n + c.drops.length, 0);
         let iconUrl = gameGroup.game_icon
@@ -6346,28 +6377,18 @@ function renderWantedItems(tree) {
         // Up/Down move buttons (mobile-friendly)
         const moveUpEl = makeElement('button', { class: 'wq-move', title: tr('gui.common.move_up', 'Move up') }, '↑');
         const moveDownEl = makeElement('button', { class: 'wq-move', title: tr('gui.common.move_down', 'Move down') }, '↓');
-        if (index === 0) moveUpEl.disabled = true;
-        if (index === tree.length - 1) moveDownEl.disabled = true;
+        const movePos = movable.indexOf(gameGroup.game_name);
+        if (movePos <= 0) moveUpEl.disabled = true;
+        if (movePos < 0 || movePos === movable.length - 1) moveDownEl.disabled = true;
 
         const moveGame = (dir) => {
-            const games = state.settings.games_to_watch || [];
-            const idx = games.indexOf(gameGroup.game_name);
-            if (idx < 0) return;
-            const swapIdx = idx + dir;
-            if (swapIdx < 0 || swapIdx >= games.length) return;
-            const nameA = games[idx], nameB = games[swapIdx];
-            [games[idx], games[swapIdx]] = [games[swapIdx], games[idx]];
-            state.settings.games_to_watch = [...games];
-            saveSettings();
-            renderGamesToWatch();
-            // Re-sort and re-render the wanted queue immediately
-            if (_wantedTree && _wantedTree.length > 0) {
-                const order = state.settings.games_to_watch;
-                // Games outside the list (preferred, fallback) keep their place after it.
-                const rank = g => { const i = order.indexOf(g.game_name); return i < 0 ? Infinity : i; };
-                _wantedTree.sort((a, b) => rank(a) - rank(b) || 0);
-                renderWantedItems([..._wantedTree]);
-            }
+            const names = movableWantedGames();
+            const pos = names.indexOf(gameGroup.game_name);
+            const neighbour = names[pos + dir];
+            if (pos < 0 || neighbour === undefined) return;
+            names[pos] = neighbour;
+            names[pos + dir] = gameGroup.game_name;
+            applyWantedOrder(names);
         };
         moveUpEl.addEventListener('click', (e) => { e.stopPropagation(); moveGame(-1); });
         moveDownEl.addEventListener('click', (e) => { e.stopPropagation(); moveGame(1); });
@@ -6376,14 +6397,17 @@ function renderWantedItems(tree) {
         const removeEl = makeElement('button', { class: 'wq-remove', title: 'Remove from watch list' }, '×');
         removeEl.addEventListener('click', (e) => {
             e.stopPropagation();
-            const games = state.settings.games_to_watch || [];
-            state.settings.games_to_watch = games.filter(g => g !== gameGroup.game_name);
+            const keep = g => g.toLowerCase() !== gameGroup.game_name.toLowerCase();
+            state.settings.games_to_watch = (state.settings.games_to_watch || []).filter(keep);
+            state.settings.preferred_games = (state.settings.preferred_games || []).filter(keep);
             saveSettings();
             renderGamesToWatch();
+            renderPreferredGames([...state.settings.preferred_games]);
+            renderWantedItems(_wantedTree.filter(g => g !== gameGroup));
         });
 
         // Fallback games aren't on the watch list, so there is nothing to move or remove.
-        if (gameGroup.fallback) row.draggable = false;
+        if (gameGroup.fallback || movePos < 0) row.draggable = false;
         const headerParts = gameGroup.fallback
             ? [iconEl, badge, nameColEl, countEl, toggleEl]
             : [handle, badge, iconEl, nameColEl, countEl, moveUpEl, moveDownEl, toggleEl, removeEl];
@@ -7632,23 +7656,12 @@ function showRewardModal(drop) {
 
 function handleWantedDragEnd(e) {
     e.target.classList.remove('dragging');
-    if (_pendingWantedTree) {
-        const pending = _pendingWantedTree;
-        _pendingWantedTree = null;
-        // The drop below saves the new order first; the follow-up push re-renders anyway.
-        setTimeout(() => renderWantedItems(pending), 0);
-    }
+    // A push that arrived mid-drag is the fresher base for the local re-render below.
+    if (_pendingWantedTree) { _wantedTree = _pendingWantedTree; _pendingWantedTree = null; }
     const container = document.getElementById('wanted-items-list');
     if (!container) return;
-    const items = container.querySelectorAll('.sortable-item');
-    const newOrder = Array.from(items).map(item => item.dataset.game);
-    // Update full games_to_watch preserving any games not in wanted list
-    const current = state.settings.games_to_watch || [];
-    const wantedSet = new Set(newOrder);
-    const extras = current.filter(g => !wantedSet.has(g));
-    state.settings.games_to_watch = [...newOrder, ...extras];
-    saveSettings();
-    renderGamesToWatch();
+    const items = [...container.querySelectorAll('.sortable-item')].filter(i => i.draggable);
+    applyWantedOrder(items.map(item => item.dataset.game));
 }
 
 // ==================== DOM Utilities ====================
