@@ -562,8 +562,8 @@ async def _auto_resume_mode() -> None:
     if cfg.get("last_mode") != "idle_watch":
         return
     from src.config import State
-    if twitch_client._state is not State.IDLE:
-        return  # mining drops (or paused): never interrupt
+    if twitch_client._state is not State.IDLE or not twitch_client._inventory_loaded:
+        return  # mining drops, paused, or inventory not loaded yet: never interrupt
     current_status = gui_manager.status.get().lower()
     if "💤" in current_status or "idle" in current_status:
         return  # Already idle-watching
@@ -572,7 +572,7 @@ async def _auto_resume_mode() -> None:
         return
     try:
         channel = await twitch_client._fetch_idle_channel_by_login(last_channel)
-        if channel is not None:
+        if channel is not None and twitch_client._state is State.IDLE:
             twitch_client.gui.clear_drop()
             twitch_client.watch(channel, update_status=False)
             twitch_client.gui.status.update(_idle_watching_status(channel.name))
@@ -1216,12 +1216,14 @@ async def idle_watch_resume():
     if not gui_manager or not twitch_client:
         raise HTTPException(status_code=503, detail="Not ready")
     from src.config import State
-    if twitch_client._state is not State.IDLE:
+    if twitch_client._state is not State.IDLE or not twitch_client._inventory_loaded:
         return {"resumed": False, "reason": "mining"}
     cfg = _load_web_config()
     last_channel = cfg.get("last_idle_channel")
     if last_channel:
         channel = await twitch_client._fetch_idle_channel_by_login(last_channel)
+        if twitch_client._state is not State.IDLE:
+            return {"resumed": False, "reason": "mining"}
         if channel is not None:
             twitch_client.gui.clear_drop()
             twitch_client.watch(channel, update_status=False)

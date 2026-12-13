@@ -65,6 +65,8 @@ PING_INTERVAL = timedelta(minutes=3)
 PING_TIMEOUT = timedelta(seconds=10)
 ONLINE_DELAY = timedelta(seconds=120)
 WATCH_INTERVAL = timedelta(seconds=59)
+# re-check idle/followed channels while none is live
+IDLE_RECHECK_INTERVAL = timedelta(minutes=3)
 
 
 class State(Enum):

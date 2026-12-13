@@ -64,6 +64,7 @@ class WebGUIManager:
             on_change=on_settings_change,
             on_scheduler_change=twitch._scheduler_service.trigger_check,
             on_predictions_enable=twitch._watch_service.subscribe_predictions_now,
+            on_idle_settings_change=twitch.refresh_idle_watch,
             on_auto_claim_change=self._refresh_claim_state,
         )
 

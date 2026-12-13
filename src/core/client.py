@@ -6,7 +6,7 @@ import os
 from collections import OrderedDict, abc, deque
 from datetime import datetime, timedelta, timezone
 from functools import partial
-from time import time
+from time import monotonic, time
 from typing import TYPE_CHECKING, Any, Final, Literal
 
 import aiohttp
@@ -15,6 +15,7 @@ from src.api import GQLClient, HTTPClient
 from src.auth import _AuthState
 from src.config import (
     GQL_OPERATIONS,
+    IDLE_RECHECK_INTERVAL,
     MAX_CHANNELS,
     ClientType,
     State,
@@ -74,6 +75,9 @@ class Twitch:
         # State management
         self._state: State = State.IDLE
         self._inventory_loaded = False
+        self._idle_recheck = False
+        self._idle_wait_since: float | None = None
+        self._idle_offline_logged = False
         self._state_change = asyncio.Event()
         self.wanted_games: list[Game] = []
         self.inventory: list[DropsCampaign] = []
@@ -240,6 +244,26 @@ class Twitch:
             # prevent state changing once we switch to exit state
             self._state = state
         self._state_change.set()
+
+    def _idle_wait_budget(self) -> tuple[float, float, float]:
+        """Return (fallback timeout, time left until it, next wake-up) for the idle wait."""
+        streak = getattr(self, "_no_channel_streak", 0)
+        timeout = min(120 * 2 ** max(streak - 1, 0), 1800) if self.wanted_games and streak else 3600
+        # periodic re-checks must not push the fallback out: track elapsed time
+        now = monotonic()
+        if not self._idle_recheck or self._idle_wait_since is None:
+            self._idle_wait_since = now
+        self._idle_recheck = False
+        remaining = timeout - (now - self._idle_wait_since)
+        wait = remaining
+        if self.settings.idle_channels or self.settings.idle_use_followed:
+            wait = min(IDLE_RECHECK_INTERVAL.total_seconds(), remaining)
+        return timeout, remaining, max(wait, 0)
+
+    def refresh_idle_watch(self) -> None:
+        """Re-check idle channels now (idle settings changed); never interrupts drop mining."""
+        if self._state is State.IDLE and self._inventory_loaded:
+            self.change_state(State.IDLE)
 
     def get_change_state_callable(self, state: State) -> abc.Callable[[], None]:
         """Return a callable that changes state when invoked (deferred call for GUI usage)."""
@@ -453,7 +477,9 @@ class Twitch:
                 self._clear_idle_watch()
                 # Try idle watch if channels are configured or followed auto-mode is on
                 if self.settings.idle_channels or self.settings.idle_use_followed:
-                    logger.info(f"Idle watch: trying channels {self.settings.idle_channels}")
+                    # repeats (periodic re-check while all idle channels are offline) stay at debug
+                    log_idle = logger.debug if self._idle_offline_logged else logger.info
+                    log_idle(f"Idle watch: trying channels {self.settings.idle_channels}")
                     idle_parallel = getattr(self.settings, "idle_parallel", True)
                     if idle_parallel:
                         idle_chs = await self._fetch_all_idle_channels()
@@ -461,6 +487,7 @@ class Twitch:
                         single = await self._fetch_idle_channel()
                         idle_chs = [single] if single else []
                     if idle_chs:
+                        self._idle_offline_logged = False
                         self._idle_channels_set = set(idle_chs)
                         names = ", ".join(ch.name for ch in idle_chs)
                         logger.info(f"Idle watch: watching {len(idle_chs)} channel(s): {names}")
@@ -531,9 +558,12 @@ class Twitch:
                                     except Exception:
                                         logger.warning(f"CP topic limit — skipping {ch.name}")
                     else:
-                        logger.info("Idle watch: no idle channels online")
-                # clear the flag and wait until it's set again
-                self._state_change.clear()
+                        log_idle("Idle watch: no idle channels online")
+                        self._idle_offline_logged = True
+                # clear the flag and wait until it's set again — unless the state changed during the
+                # async channel fetch, which would lose that wake-up
+                if self._state is State.IDLE:
+                    self._state_change.clear()
             elif self._state is State.INVENTORY_FETCH:
                 # ensure the websocket is running
                 await self.websocket.start()
@@ -947,18 +977,21 @@ class Twitch:
             if self._state is State.IDLE and not self._idle_topic_ids:
                 # Wanted games but no channel (e.g. right after a claim the channel list still holds the
                 # old game's channels): look for live channels again soon instead of waiting an hour.
-                streak = getattr(self, "_no_channel_streak", 0)
-                timeout = min(120 * 2 ** max(streak - 1, 0), 1800) if self.wanted_games and streak else 3600
+                timeout, remaining, wait = self._idle_wait_budget()
                 try:
-                    await asyncio.wait_for(self._state_change.wait(), timeout=timeout)
+                    await asyncio.wait_for(self._state_change.wait(), timeout=wait)
                 except asyncio.TimeoutError:
-                    if timeout < 3600:
+                    if wait < remaining:
+                        self._idle_recheck = True
+                        self.change_state(State.IDLE)
+                    elif timeout < 3600:
                         logger.info(f"No channel to watch for {timeout // 60} min — looking for live channels again")
                         self.change_state(State.GAMES_UPDATE)
                     else:
                         logger.info("Idle for 1 hour — refreshing campaigns")
                         self.change_state(State.INVENTORY_FETCH)
             else:
+                self._idle_recheck = False
                 await self._state_change.wait()
 
     async def _fetch_followed_channels(self) -> list[str]:

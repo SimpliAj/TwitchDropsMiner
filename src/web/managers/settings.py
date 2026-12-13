@@ -40,6 +40,7 @@ class SettingsManager:
         on_change: Callable[[], None] | None = None,
         on_scheduler_change: Callable[[], None] | None = None,
         on_predictions_enable: Callable[[], None] | None = None,
+        on_idle_settings_change: Callable[[], None] | None = None,
         on_auto_claim_change: Callable[[], None] | None = None,
         reload_debounce_seconds: float = 1.0,
     ):
@@ -49,6 +50,7 @@ class SettingsManager:
         self._on_change = on_change
         self._on_scheduler_change = on_scheduler_change
         self._on_predictions_enable = on_predictions_enable
+        self._on_idle_settings_change = on_idle_settings_change
         self._on_auto_claim_change = on_auto_claim_change
         self._available_games: list[str] = []
         self._reload_debounce_seconds = reload_debounce_seconds
@@ -168,15 +170,17 @@ class SettingsManager:
         self.check_and_update_setting(
             "claim_channel_points", settings_data.get("claim_channel_points")
         )
-        self.check_and_update_setting(
-            "idle_channels", settings_data.get("idle_channels")
+        idle_changed = self.check_and_update_setting(
+            "idle_channels", settings_data.get("idle_channels"), True
         )
-        self.check_and_update_setting(
-            "idle_use_followed", settings_data.get("idle_use_followed")
+        idle_changed |= self.check_and_update_setting(
+            "idle_use_followed", settings_data.get("idle_use_followed"), True
         )
-        self.check_and_update_setting(
-            "idle_parallel", settings_data.get("idle_parallel")
+        idle_changed |= self.check_and_update_setting(
+            "idle_parallel", settings_data.get("idle_parallel"), True
         )
+        if idle_changed and self._on_idle_settings_change:
+            self._on_idle_settings_change()
         self.check_and_update_setting(
             "preferred_games", settings_data.get("preferred_games")
         )
