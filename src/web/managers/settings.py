@@ -42,6 +42,7 @@ class SettingsManager:
         on_predictions_enable: Callable[[], None] | None = None,
         on_idle_settings_change: Callable[[], None] | None = None,
         on_auto_claim_change: Callable[[], None] | None = None,
+        on_wanted_change: Callable[[], None] | None = None,
         reload_debounce_seconds: float = 1.0,
     ):
         self._broadcaster = broadcaster
@@ -52,6 +53,7 @@ class SettingsManager:
         self._on_predictions_enable = on_predictions_enable
         self._on_idle_settings_change = on_idle_settings_change
         self._on_auto_claim_change = on_auto_claim_change
+        self._on_wanted_change = on_wanted_change
         self._available_games: list[str] = []
         self._reload_debounce_seconds = reload_debounce_seconds
         # Debounces the on_change trigger (State.GAMES_UPDATE): a burst of saves —
@@ -116,9 +118,13 @@ class SettingsManager:
             and getattr(self._settings, "reward_priority_enabled", False) is not True
             and sorted(new_games) == sorted(self._settings.games_to_watch or [])
         )
+        order_changed = reorder_only and new_games != self._settings.games_to_watch
         should_trigger_update |= self.check_and_update_setting(
             "games_to_watch", new_games, not reorder_only
         )
+        if order_changed and self._on_wanted_change:
+            # no GAMES_UPDATE follows a pure reorder, so push the queue ourselves
+            self._on_wanted_change()
         should_trigger_update |= self.check_and_update_setting(
             "dark_mode", settings_data.get("dark_mode")
         )
@@ -181,8 +187,8 @@ class SettingsManager:
         )
         if idle_changed and self._on_idle_settings_change:
             self._on_idle_settings_change()
-        self.check_and_update_setting(
-            "preferred_games", settings_data.get("preferred_games")
+        should_trigger_update |= self.check_and_update_setting(
+            "preferred_games", settings_data.get("preferred_games"), True
         )
         # no reload: both are read again on the next daily watch minute
         self.check_and_update_setting("daily_watch_games", settings_data.get("daily_watch_games"))
@@ -240,8 +246,8 @@ class SettingsManager:
         should_trigger_update |= self.check_and_update_setting(
             "prefer_followed_channels", settings_data.get("prefer_followed_channels"), True
         )
-        self.check_and_update_setting(
-            "auto_prioritize", settings_data.get("auto_prioritize")
+        should_trigger_update |= self.check_and_update_setting(
+            "auto_prioritize", settings_data.get("auto_prioritize"), True
         )
         self.check_and_update_setting(
             "auto_add_linked", settings_data.get("auto_add_linked")

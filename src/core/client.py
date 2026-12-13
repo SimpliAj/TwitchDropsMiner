@@ -579,8 +579,6 @@ class Twitch:
                         self._campaign_alert_service.check_and_alert(list(self.inventory))
                     )
                     self.gui.set_games({campaign.game for campaign in self.inventory})
-                    # Broadcast unwanted items (based on settings)
-                    self.gui.broadcast_wanted_items()
                     # Save state on every inventory fetch
                     self.change_state(State.GAMES_UPDATE)
             elif self._state is State.GAMES_UPDATE:
@@ -629,6 +627,8 @@ class Twitch:
                     self.settings, self.inventory
                 )
                 logger.info("Wanted games list built")
+                # after claims, so claimed drops leave the queue
+                self.gui.broadcast_wanted_items()
 
                 if self.wanted_games:
                     self._no_wanted_logged = None

@@ -149,6 +149,7 @@ def finalize_drop_claim(twitch: Twitch, campaign: DropsCampaign, drop: TimedDrop
     from src.services.game_complete import game_complete
 
     game_complete.check(twitch, campaign)
+    twitch.gui.broadcast_wanted_items()
 
 
 def record_reward_grant(campaign: DropsCampaign, drop: TimedDrop, number: int) -> bool:

@@ -106,3 +106,14 @@ class TestFinalizeDropClaim(unittest.IsolatedAsyncioTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestFinalizeBroadcastsWantedItems(unittest.IsolatedAsyncioTestCase):
+    async def test_broadcasts_once_per_fresh_claim(self):
+        twitch = _make_twitch()
+        with patch("src.services.drop_history.save_drop_claim"), \
+                patch("src.services.drop_history._WEB_CONFIG_FILE") as mock_cfg:
+            mock_cfg.exists.return_value = False
+            finalize_drop_claim(twitch, _FakeCampaign(), _FakeDrop())
+            finalize_drop_claim(twitch, _FakeCampaign(), _FakeDrop())
+        twitch.gui.broadcast_wanted_items.assert_called_once()

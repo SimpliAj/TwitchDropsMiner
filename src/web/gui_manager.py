@@ -66,6 +66,7 @@ class WebGUIManager:
             on_predictions_enable=twitch._watch_service.subscribe_predictions_now,
             on_idle_settings_change=twitch.refresh_idle_watch,
             on_auto_claim_change=self._refresh_claim_state,
+            on_wanted_change=self.broadcast_wanted_items,
         )
 
         # Selected channel tracking (set by web client)
