@@ -796,8 +796,15 @@ class Twitch:
                 # ensure that we won't end up with more channels than we can handle
                 # NOTE: we trim from the end because that's where the non-priority,
                 # offline (or online but low viewers) channels end up
+                watching_channel = self.watching_channel.get_with_default(None)
                 to_remove_channels = ordered_channels[MAX_CHANNELS:]
-                ordered_channels = ordered_channels[:MAX_CHANNELS]
+                del ordered_channels[MAX_CHANNELS:]
+                if watching_channel is not None and ordered_channels:
+                    # Keep the watched stream subscribed even below the cap, without promoting it.
+                    for index, candidate in enumerate(to_remove_channels):
+                        if candidate.id == watching_channel.id and self.can_keep_watching(candidate):
+                            ordered_channels[-1], to_remove_channels[index] = candidate, ordered_channels[-1]
+                            break
                 if to_remove_channels:
                     # tracked channels and gui were cleared earlier, so no need to do it here
                     # just make sure to unsubscribe from their topics
@@ -834,7 +841,6 @@ class Twitch:
                 # relink watching channel after cleanup
                 # NOTE: this replaces 'self.watching_channel's internal value with the new object
                 # Don't call stop_watching() here - let CHANNEL_SWITCH handle it to avoid clearing drop display
-                watching_channel = self.watching_channel.get_with_default(None)
                 if watching_channel is not None:
                     new_watching: Channel | None = channels.get(watching_channel.id)
                     if new_watching is not None and self.can_keep_watching(new_watching):
@@ -1254,6 +1260,17 @@ class Twitch:
             watching = self.watching_channel.get_with_default(None)
             return watching is None or not self.can_keep_watching(watching)
         return self._watch_service.should_switch(channel)
+
+    def should_switch_on_channel_update(self, channel: Channel) -> bool:
+        """Let an already-queued automatic pick rank fresh tracked-channel updates."""
+        if (
+            self._state is State.CHANNEL_SWITCH and self._state_change.is_set()
+            and not self.is_manual_mode()
+            and getattr(self.settings, "prefer_small_streamers", False) is True
+            and self.channels.get(channel.id) is channel
+        ):
+            return False
+        return self.should_switch(channel)
 
     def watch(self, channel: Channel, *, update_status: bool = True) -> None:
         """Delegate to WatchService."""
