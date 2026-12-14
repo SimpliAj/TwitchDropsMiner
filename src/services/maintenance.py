@@ -29,7 +29,7 @@ class MaintenanceService:
 
     Handles:
     - Hourly inventory reloads
-    - Campaign-triggered channel cleanups (when drops start/end)
+    - Campaign-triggered game list updates (when drops start/end, or start within the lookahead)
     - Task scheduling based on time triggers
     """
 
@@ -47,13 +47,13 @@ class MaintenanceService:
         """
         Execute the maintenance task loop.
 
-        This task monitors time triggers for channel cleanup and performs
+        This task monitors campaign time triggers for game updates and performs
         periodic inventory reloads approximately every 60 minutes. The task
         exits after each reload cycle and is restarted by fetch_inventory.
 
         The maintenance logic:
         1. Wait until the next trigger (either a campaign time trigger or next hour)
-        2. If the trigger is a campaign timing change, request channel cleanup
+        2. If the trigger is a campaign timing change, recalculate the wanted games
         3. After reaching the next hour boundary, request inventory reload
         """
         now = datetime.now(timezone.utc)
@@ -62,17 +62,22 @@ class MaintenanceService:
             or timedelta(minutes=self._twitch.settings.minimum_refresh_interval_minutes)
         )
 
+        triggers = self._twitch._mnt_triggers
         while True:
-            # exit if there's no need to repeat the loop
             now = datetime.now(timezone.utc)
             if now >= next_period:
                 break
-
-            next_trigger = next_period
-            while self._twitch._mnt_triggers and self._twitch._mnt_triggers[0] <= next_trigger:
-                next_trigger = self._twitch._mnt_triggers.popleft()
-
-            trigger_type: str = "Reload" if next_trigger == next_period else "Cleanup"
+            # Consume only elapsed events: an early wake leaves the next boundary intact,
+            # and a delayed wake needs only one recalculation.
+            if triggers and triggers[0] <= now:
+                while triggers and triggers[0] <= now:
+                    triggers.popleft()
+                if self._twitch._state not in (State.PAUSED, State.EXIT):
+                    logger.log(CALL, "Maintenance task requests a games update")
+                    self._twitch.change_state(State.GAMES_UPDATE)
+                continue
+            next_trigger = min(next_period, triggers[0]) if triggers else next_period
+            trigger_type = "Reload" if next_trigger == next_period else "Games update"
             logger.log(
                 CALL,
                 (
@@ -82,15 +87,6 @@ class MaintenanceService:
             )
 
             await asyncio.sleep((next_trigger - now).total_seconds())
-
-            # exit after waiting, before the actions
-            now = datetime.now(timezone.utc)
-            if now >= next_period:
-                break
-
-            if next_trigger != next_period:
-                logger.log(CALL, "Maintenance task requests channels cleanup")
-                self._twitch.change_state(State.CHANNELS_CLEANUP)
 
         # this triggers a restart of this task every (up to) <timedelta> minutes
         logger.log(CALL, "Maintenance task requests a reload")

@@ -569,13 +569,13 @@ class InventoryService:
         self._twitch.inventory.clear()
         self._twitch._mnt_triggers.clear()
         switch_triggers: set[datetime] = set()
-        next_hour = datetime.now(timezone.utc) + timedelta(hours=1)
 
         # add the campaigns to the internal inventory
         for campaign in campaigns:
             self._twitch._drops.update({drop.id: drop for drop in campaign.drops})
-            if campaign.can_earn_within(next_hour):
-                switch_triggers.update(campaign.time_triggers)
+            # A future window can open before the next inventory refresh, even
+            # when the campaign is not selectable under the current settings.
+            switch_triggers.update(campaign.time_triggers)
             self._twitch.inventory.append(campaign)
             self._twitch._campaigns[campaign.id] = campaign
 
