@@ -116,8 +116,7 @@ def _save_web_config(config: dict) -> None:
     if _WEB_AUTH_FILE and ("setup_done" in config or "password" in config):
         auth_config = _get_shared_auth_config()
         auth_config.update({key: config[key] for key in ("setup_done", "password") if key in config})
-        _WEB_AUTH_FILE.parent.mkdir(parents=True, exist_ok=True)
-        _WEB_AUTH_FILE.write_text(json.dumps(auth_config, indent=2))
+        _write_shared_auth_config(auth_config)
 
 
 def _get_shared_auth_config() -> dict:
@@ -127,8 +126,35 @@ def _get_shared_auth_config() -> dict:
     return json.loads(_WEB_AUTH_FILE.read_text())
 
 
+def _write_shared_auth_config(auth_config: dict) -> None:
+    """Owner-only (0600) atomic write: the file holds the dashboard password."""
+    if _WEB_AUTH_FILE is None:
+        return
+    _WEB_AUTH_FILE.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    tmp = _WEB_AUTH_FILE.with_name(f".{_WEB_AUTH_FILE.name}.{os.getpid()}.tmp")
+    fd = os.open(tmp, os.O_CREAT | os.O_WRONLY | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as f:
+        json.dump(auth_config, f, indent=2)
+    os.replace(tmp, _WEB_AUTH_FILE)
+
+
+def _effective_auth_config() -> dict:
+    """setup_done + password in force. With TDM_WEB_AUTH_FILE, a set password (shared first,
+    then local) always wins over an empty one, so the shared file can never weaken auth."""
+    local = _load_web_config()
+    if not _WEB_AUTH_FILE:
+        return local
+    shared = _get_shared_auth_config()
+    if shared.get("setup_done") and shared.get("password"):
+        return shared
+    if local.get("setup_done") and local.get("password"):
+        _write_shared_auth_config({**shared, "setup_done": True, "password": local["password"]})  # seed
+        return local
+    return {"setup_done": bool(local.get("setup_done") or shared.get("setup_done")), "password": ""}
+
+
 def _get_password() -> str:
-    cfg = {**_load_web_config(), **_get_shared_auth_config()}
+    cfg = _effective_auth_config()
     # Config file takes priority over env var once setup is done
     if cfg.get("setup_done"):
         return cfg.get("password", "")
@@ -196,7 +222,7 @@ def _save_bot_token(token: str) -> None:
 
 
 def _is_setup_done() -> bool:
-    return {**_load_web_config(), **_get_shared_auth_config()}.get("setup_done", False)
+    return _effective_auth_config().get("setup_done", False)
 
 
 def _get_push_config() -> dict:

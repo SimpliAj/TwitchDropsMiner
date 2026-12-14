@@ -46,3 +46,38 @@ def test_corrupt_shared_auth_file_does_not_fall_open(configs, monkeypatch):
     monkeypatch.setattr(web_app, "_WEB_AUTH_FILE", shared)
     with pytest.raises(json.JSONDecodeError):
         web_app._is_setup_done()
+
+
+def test_empty_shared_file_never_weakens_a_local_password(configs, monkeypatch):
+    local, shared = configs
+    local.write_text(json.dumps({"setup_done": True, "password": "local-pw"}))
+    shared.parent.mkdir()
+    shared.write_text(json.dumps({"setup_done": True, "password": ""}))
+    monkeypatch.setattr(web_app, "_WEB_AUTH_FILE", shared)
+
+    assert web_app._is_setup_done()  # first-run setup refused
+    assert web_app._get_password() == "local-pw"  # login still required
+    assert json.loads(shared.read_text())["password"] == "local-pw"  # seeded
+
+
+def test_setup_is_refused_when_only_local_has_a_password(configs, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    local, shared = configs
+    local.write_text(json.dumps({"setup_done": True, "password": "local-pw"}))
+    shared.parent.mkdir()
+    shared.write_text("{}")
+    monkeypatch.setattr(web_app, "_WEB_AUTH_FILE", shared)
+
+    client = TestClient(web_app.app, base_url="http://127.0.0.1")
+    resp = client.post("/__setup_post", data={"action": "skip"}, follow_redirects=False)
+    assert resp.status_code in (302, 303)
+    assert web_app._get_password() == "local-pw"
+
+
+def test_shared_auth_file_is_owner_only(configs, monkeypatch):
+    _, shared = configs
+    monkeypatch.setattr(web_app, "_WEB_AUTH_FILE", shared)
+    web_app._save_web_config({"setup_done": True, "password": "pw"})
+    assert shared.stat().st_mode & 0o777 == 0o600
+    assert shared.parent.stat().st_mode & 0o777 == 0o700
