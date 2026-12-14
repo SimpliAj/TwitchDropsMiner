@@ -6,6 +6,7 @@ from collections import deque
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from typing import TYPE_CHECKING
+from urllib.parse import urlsplit
 
 from dateutil.parser import isoparse
 
@@ -38,9 +39,27 @@ def _reward_image(reward: JsonType, campaign: JsonType) -> str | None:
     The GTA DVD Chest has only Twitch's generic placeholder as thumbnail. Malformed values are ignored.
     """
     for image in (reward.get("thumbnailImage"), reward.get("bannerImage"), campaign.get("image")):
-        url = image.get("image1xURL") if isinstance(image, dict) else None
-        if isinstance(url, str) and url.strip() and not url.endswith("/default.png"):
+        url = _public_image_url(image.get("image1xURL")) if isinstance(image, dict) else None
+        if url is not None and not url.endswith("/default.png"):
             return url
+    return None
+
+
+def _public_image_url(value: object) -> str | None:
+    """Accept only public Twitch artwork, not relative, credentialed or signed URLs."""
+    if not isinstance(value, str) or len(value) > 2048 or any(
+        ord(char) < 33 or 127 <= ord(char) <= 159 for char in value
+    ):
+        return None
+    try:
+        url = urlsplit(value)
+    except ValueError:
+        return None
+    if (
+        url.scheme == "https" and url.netloc.lower() in ("static-cdn.jtvnw.net", "static-cdn.jtvnw.net:443")
+        and not url.query and not url.fragment and url.path.startswith("/")
+    ):
+        return value
     return None
 
 

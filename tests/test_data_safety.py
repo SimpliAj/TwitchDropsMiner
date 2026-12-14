@@ -39,8 +39,8 @@ def test_quarantine_numbers_existing(tmp_path):
 
 def test_reward_image_skips_placeholder_and_falls_back():
     placeholder = {"image1xURL": "https://static-cdn.jtvnw.net/twitch-quests-assets/REWARD/default.png"}
-    camp = {"image": {"image1xURL": "https://x/campaign.png"}}
-    assert _reward_image({"thumbnailImage": {"image1xURL": "https://x/t.png"}}, camp) == "https://x/t.png"
-    assert _reward_image({"thumbnailImage": placeholder, "bannerImage": {"image1xURL": "https://x/b.png"}}, camp) == "https://x/b.png"
-    assert _reward_image({"thumbnailImage": placeholder, "bannerImage": {"image1xURL": " "}}, camp) == "https://x/campaign.png"
+    camp = {"image": {"image1xURL": "https://static-cdn.jtvnw.net/x/campaign.png"}}
+    assert _reward_image({"thumbnailImage": {"image1xURL": "https://static-cdn.jtvnw.net/x/t.png"}}, camp) == "https://static-cdn.jtvnw.net/x/t.png"
+    assert _reward_image({"thumbnailImage": placeholder, "bannerImage": {"image1xURL": "https://static-cdn.jtvnw.net/x/b.png"}}, camp) == "https://static-cdn.jtvnw.net/x/b.png"
+    assert _reward_image({"thumbnailImage": placeholder, "bannerImage": {"image1xURL": " "}}, camp) == "https://static-cdn.jtvnw.net/x/campaign.png"
     assert _reward_image({"thumbnailImage": "bad", "bannerImage": None}, {"image": 5}) is None

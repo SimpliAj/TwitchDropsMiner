@@ -940,10 +940,44 @@ async def test_loading_batches_progress_and_campaigns_into_one_request():
     twitch = _twitch()
     twitch.gql_request = _gql(_progress_response({"status": "IN_PROGRESS", "currentMinutesWatched": 5}))
     assert len(await InventoryService(twitch).fetch_reward_campaigns()) == 1
-    batch, hints, completed = (call.args[0] for call in twitch.gql_request.await_args_list)
+    batch, hints, completed, artwork = (call.args[0] for call in twitch.gql_request.await_args_list)
     assert [op["query"].split()[1] for op in batch] == ["RewardCampaignProgress", "RewardCampaigns"]
-    assert "RewardCampaignHints" in hints["query"] and twitch.gql_request.await_count == 3
+    assert "RewardCampaignHints" in hints["query"] and twitch.gql_request.await_count == 4
     assert "CompletedRewardCampaigns" in completed["query"]
+    # the reward has no thumbnail, so the optional artwork query runs separately
+    assert "RewardCampaignArtwork" in artwork["query"] and "bannerImage" not in batch[1]["query"]
+
+
+CDN = "https://static-cdn.jtvnw.net/twitch-quests-assets/REWARD/"
+
+
+async def _artwork_image(banner, campaign_image, *, slow=False, monkeypatch=None):
+    twitch = _twitch()
+    base = _gql(_progress_response({"status": "IN_PROGRESS", "currentMinutesWatched": 5}))
+
+    async def request(op):
+        if not isinstance(op, list) and "RewardCampaignArtwork" in op.get("query", ""):
+            return {"data": {"rewardCampaignsAvailableToUser": [{
+                "id": CAMPAIGN_ID, "image": {"image1xURL": campaign_image},
+                "rewardGroups": [{"id": GROUP_ID, "rewards": [{"id": "r1", "bannerImage": {"image1xURL": banner}}]}],
+            }]}}
+        return await base(op)
+
+    twitch.gql_request = AsyncMock(side_effect=request)
+    if slow:
+        clock = iter(range(0, 1000, 20))
+        monkeypatch.setattr("src.services.inventory_service.monotonic", lambda: next(clock))
+    [campaign] = await InventoryService(twitch).fetch_reward_campaigns()
+    return next(iter(campaign.drops)).benefits[0].image_url
+
+
+@pytest.mark.asyncio
+async def test_optional_artwork_fills_a_missing_thumbnail_and_rejects_foreign_urls(monkeypatch):
+    assert await _artwork_image(CDN + "banner.png", CDN + "campaign.png") == CDN + "banner.png"
+    assert await _artwork_image("https://evil.test/b.png", CDN + "campaign.png") == CDN + "campaign.png"
+    assert await _artwork_image(CDN + "b.png?sig=1", "javascript:alert(1)") is None
+    # a slow catalog leaves no time for the cosmetic request
+    assert await _artwork_image(CDN + "banner.png", None, slow=True, monkeypatch=monkeypatch) is None
 
 
 # Goals that cannot be finished before the campaign ends
