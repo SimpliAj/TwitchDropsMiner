@@ -52,6 +52,8 @@ _SESSION_COOKIE = "__tdm_session" + (("_" + _port_env) if _port_env else "")
 
 _DATA_DIR = DATA_DIR
 _WEB_CONFIG_FILE = _DATA_DIR / "web_config.json"
+# Optional dashboard password shared across instances; only setup_done + password live there.
+_WEB_AUTH_FILE = Path(os.environ["TDM_WEB_AUTH_FILE"]) if os.environ.get("TDM_WEB_AUTH_FILE") else None
 _BOT_TOKEN_FILE = _DATA_DIR / "discord_bot_token.json"
 _PAIRINGS_FILE = APP_STATE_DIR / "discord_bot" / "pairings.json"
 _pair_codes: dict[str, dict] = {}  # code -> {token, expires}
@@ -111,10 +113,22 @@ def _load_web_config() -> dict:
 def _save_web_config(config: dict) -> None:
     _DATA_DIR.mkdir(exist_ok=True)
     _WEB_CONFIG_FILE.write_text(json.dumps(config, indent=2))
+    if _WEB_AUTH_FILE and ("setup_done" in config or "password" in config):
+        auth_config = _get_shared_auth_config()
+        auth_config.update({key: config[key] for key in ("setup_done", "password") if key in config})
+        _WEB_AUTH_FILE.parent.mkdir(parents=True, exist_ok=True)
+        _WEB_AUTH_FILE.write_text(json.dumps(auth_config, indent=2))
+
+
+def _get_shared_auth_config() -> dict:
+    """Shared web-auth file contents; a corrupt file raises so auth never silently falls open."""
+    if not _WEB_AUTH_FILE or not _WEB_AUTH_FILE.exists():
+        return {}
+    return json.loads(_WEB_AUTH_FILE.read_text())
 
 
 def _get_password() -> str:
-    cfg = _load_web_config()
+    cfg = {**_load_web_config(), **_get_shared_auth_config()}
     # Config file takes priority over env var once setup is done
     if cfg.get("setup_done"):
         return cfg.get("password", "")
@@ -182,7 +196,7 @@ def _save_bot_token(token: str) -> None:
 
 
 def _is_setup_done() -> bool:
-    return _load_web_config().get("setup_done", False)
+    return {**_load_web_config(), **_get_shared_auth_config()}.get("setup_done", False)
 
 
 def _get_push_config() -> dict:
