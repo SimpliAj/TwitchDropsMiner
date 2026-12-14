@@ -575,9 +575,6 @@ class Twitch:
                     self.change_state(State.GAMES_UPDATE if self._inventory_loaded else State.IDLE)
                 else:
                     self._inventory_loaded = True
-                    asyncio.create_task(
-                        self._campaign_alert_service.check_and_alert(list(self.inventory))
-                    )
                     self.gui.set_games({campaign.game for campaign in self.inventory})
                     # Save state on every inventory fetch
                     self.change_state(State.GAMES_UPDATE)
@@ -629,6 +626,10 @@ class Twitch:
                 logger.info("Wanted games list built")
                 # after claims, so claimed drops leave the queue
                 self.gui.broadcast_wanted_items()
+                # after the wanted games are rebuilt, so alerts match the current queue
+                asyncio.create_task(
+                    self._campaign_alert_service.check_and_alert(list(self.inventory))
+                )
 
                 if self.wanted_games:
                     self._no_wanted_logged = None

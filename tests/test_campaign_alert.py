@@ -57,3 +57,15 @@ def test_already_ended_campaign_not_alerted():
     service._alerted = set()
     ended = _make_campaign("c1", "R6", -136, 2)
     assert service._get_campaigns_to_alert([ended]) == []
+
+
+def test_campaigns_outside_the_wanted_queue_are_not_alerted():
+    from src.services.campaign_alert_service import CampaignAlertService
+
+    service = CampaignAlertService.__new__(CampaignAlertService)
+    service._alerted = set()
+    wanted, ignored, no_benefits, other_game = (_make_campaign(f"c{i}", "R6", 5, 1) for i in range(4))
+    service._twitch = MagicMock(wanted_games=[wanted.game, ignored.game, no_benefits.game])
+    ignored.can_earn_within.return_value = False  # ignored, ineligible or held
+    no_benefits.has_wanted_unclaimed_benefits.return_value = False
+    assert service._get_campaigns_to_alert([wanted, ignored, no_benefits, other_game]) == [wanted]

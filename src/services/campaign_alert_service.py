@@ -8,6 +8,8 @@ from typing import TYPE_CHECKING
 
 import aiohttp
 
+from src.config.constants import MINING_LOOKAHEAD
+
 
 if TYPE_CHECKING:
     from src.core.client import Twitch
@@ -40,6 +42,8 @@ class CampaignAlertService:
         now = datetime.now(timezone.utc)
         threshold = now + timedelta(hours=_ALERT_THRESHOLD_HOURS)
         wanted = self._twitch.wanted_games
+        benefits = self._twitch.settings.mining_benefits
+        horizon = now + MINING_LOOKAHEAD
         result = []
         for c in campaigns:
             if c.id in self._alerted:
@@ -49,6 +53,9 @@ class CampaignAlertService:
             if c.remaining_drops <= 0:
                 continue
             if wanted and c.game not in wanted:
+                continue
+            # The same guards as the wanted queue: eligible, not ignored and with wanted rewards left.
+            if not c.can_earn_within(horizon) or not c.has_wanted_unclaimed_benefits(benefits):
                 continue
             if now < c.ends_at <= threshold:
                 result.append(c)

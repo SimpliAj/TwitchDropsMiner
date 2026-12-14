@@ -210,6 +210,7 @@ async def _games_update_sweep(campaign):
     client._watch_service.watch_loop = AsyncMock()
     client.daily_watch.run = AsyncMock()
     client._scheduler_service.run_scheduler = AsyncMock()
+    client._campaign_alert_service.check_and_alert = AsyncMock()
     client.settings.idle_use_followed = False
     client._stream_selector.get_wanted_games.return_value = []
     client.is_manual_mode.return_value = False
