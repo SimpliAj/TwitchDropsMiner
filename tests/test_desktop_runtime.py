@@ -57,6 +57,8 @@ class HostTests(unittest.TestCase):
         with patch.object(runtime, "IS_FROZEN", False), patch.dict(os.environ, {}, clear=False):
             os.environ.pop("TDM_HOST", None)
             self.assertEqual(runtime.default_host(), "0.0.0.0")
+        with patch.object(runtime, "IS_FROZEN", False), patch.dict(os.environ, {"TDM_HOST": "127.0.0.1"}):
+            self.assertEqual(runtime.default_host(), "127.0.0.1")  # source/Docker honour TDM_HOST too
 
     def test_env_override_wins(self):
         with patch.object(runtime, "IS_FROZEN", True), patch.dict(os.environ, {"TDM_HOST": "0.0.0.0"}):

@@ -142,7 +142,9 @@ if __name__ == "__main__":
         # Start web server in background
         import os as _os
         _port = int(_os.environ.get("TDM_PORT") or _os.environ.get("PORT") or 8080)
-        _host = desktop.host if desktop is not None else "0.0.0.0"
+        from src.desktop.runtime import default_host
+
+        _host = desktop.host if desktop is not None else default_host()  # source/Docker: TDM_HOST or 0.0.0.0
         logger.info(f"Starting web server on http://{_host}:{_port}")
         web_server_task = asyncio.create_task(webapp.run_server(host=_host, port=_port))
 
