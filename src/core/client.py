@@ -79,6 +79,7 @@ class Twitch:
         self._idle_wait_since: float | None = None
         self._idle_offline_logged = False
         self._state_change = asyncio.Event()
+        self._shutdown_event = asyncio.Event()
         self.wanted_games: list[Game] = []
         self.inventory: list[DropsCampaign] = []
         self._drops: dict[str, TimedDrop] = {}
@@ -293,6 +294,7 @@ class Twitch:
         Called when the application is requested to close by the user,
         usually by the console or application window being closed.
         """
+        self._shutdown_event.set()
         self.change_state(State.EXIT)
 
     def pause(self, source: str = "user", until: datetime | None = None) -> None:
