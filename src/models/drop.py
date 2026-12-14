@@ -525,13 +525,23 @@ class TimedDrop(BaseDrop):
         """Carry failed channels, strikes and the hold over an inventory reload."""
         if (
             self.is_claimed
+            or previous.is_claimed
             or self.campaign.id != previous.campaign.id
             or self.real_current_minutes > previous.real_current_minutes
         ):
             return  # claimed, or Twitch credited minutes: start over
         self._failed_channels = dict(previous._failed_channels)
         self._uncredited_strikes = previous._uncredited_strikes
-        self._uncredited_until = previous._uncredited_until
+        # A kept hold is bounded again: the drop or its campaign end may have moved in.
+        until = previous._uncredited_until
+        if until is not None and datetime.now(timezone.utc) < self._last_start():
+            self._uncredited_until = min(until, self._last_start())
+
+    def _last_start(self) -> datetime:
+        """Last start that can still finish before the drop or its campaign ends (one cutoff of slack)."""
+        return min(self.ends_at, self.campaign.ends_at) - timedelta(
+            minutes=self.remaining_minutes + MAX_EXTRA_MINUTES
+        )
 
     def _mark_channel_failed(self, channel: Channel) -> None:
         """Skip the channel for a while; after enough channels in a row, hold the drop."""
@@ -547,13 +557,9 @@ class TimedDrop(BaseDrop):
             )
             return
         self._failed_channels = {}
-        # Never skip the last attempt that can still finish before the drop ends (one
-        # cutoff of slack), like the reward campaign hold.
+        # Never skip the last attempt, like the reward campaign hold.
         wait = min(CHANNEL_UNCREDITED_RETRY * 2**self._uncredited_strikes, UNCREDITED_RETRY)
-        until = min(
-            now + wait,
-            self.ends_at - timedelta(minutes=self.remaining_minutes + MAX_EXTRA_MINUTES),
-        )
+        until = min(now + wait, self._last_start())
         if until <= now:
             return
         self._uncredited_strikes += 1

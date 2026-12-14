@@ -166,3 +166,25 @@ def test_state_survives_a_reload_without_credit():
     other.campaign.id = "other"
     other.retain_uncredited_state(fresh)
     assert other._uncredited_until is None
+
+
+def test_kept_hold_is_bounded_again_and_dropped_after_a_claim():
+    drop = _drop()
+    for cid in range(3):
+        _fail(drop, _Chan(cid))
+    assert drop._uncredited_until is not None
+    # the campaign end moved in: the kept hold must leave room for a last attempt
+    fresh = _campaign().timed_drops["drop"]
+    fresh.campaign.ends_at = datetime.now(timezone.utc) + timedelta(minutes=50 + MAX_EXTRA_MINUTES + 10)
+    fresh.retain_uncredited_state(drop)
+    assert fresh._uncredited_until == fresh._last_start() < drop._uncredited_until
+    # the last start already passed: the hold is released, never extended
+    late = _campaign().timed_drops["drop"]
+    late.campaign.ends_at = datetime.now(timezone.utc) + timedelta(minutes=30)
+    late.retain_uncredited_state(drop)
+    assert late._uncredited_until is None
+    # a claim confirmed before the reload discards the hold
+    drop.is_claimed = True
+    claimed = _campaign().timed_drops["drop"]
+    claimed.retain_uncredited_state(drop)
+    assert claimed._uncredited_until is None and claimed._failed_channels == {}
