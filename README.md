@@ -161,6 +161,8 @@ Your Twitch session is sent to the helper for each mint (about every 16 h), so o
 
 Set `WEB_PASSWORD` (or a password in **Settings → Login & Password**) before the dashboard is reachable from outside, and prefer https. Sessions last 30 days. See [Remote Access](../../wiki/Remote-Access).
 
+Forgot the password? Stop TDM and run `python main.py --reset-web-password` (Docker: `docker compose run --rm <service> python main.py --reset-web-password`); the next start shows the first-run setup page again. Several instances can share one dashboard password via `TDM_WEB_AUTH_FILE=/path/web_auth.json`.
+
 Against DNS rebinding the dashboard only answers requests whose `Host` header is an IP address, `localhost`, a single-label name (e.g. a Docker service name), or a `.local`/`.internal`/`.home.arpa` name. If you open it through a real domain name, set `ALLOWED_HOSTS=tdm.example.com` (comma-separated, no scheme or port) or `PUBLIC_BASE_URL`; otherwise you get a `421` telling you so.
 
 ## 🌍 Languages
