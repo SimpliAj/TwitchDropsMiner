@@ -318,6 +318,8 @@ class MessageHandlerService:
                 )
                 return
 
+            if watching_channel is not None:
+                self._twitch._watch_service.stall.websocket(watching_channel, drop, None)
             if not drop.is_claimed and not drop.auto_claim_enabled:
                 drop.hold_claim(message["data"]["drop_instance_id"])
                 return
@@ -370,9 +372,11 @@ class MessageHandlerService:
 
         logger.log(CALL, f"Drop update from websocket: {drop_text}")
 
-        if drop is not None and drop.can_earn(self._twitch.watching_channel.get_with_default(None)):
-            # the received payload is for the drop we expected
-            drop.update_minutes(message["data"]["current_progress_min"])
+        if drop is not None and drop.can_earn(watching_channel):
+            minutes = message["data"]["current_progress_min"]
+            if watching_channel is not None:
+                self._twitch._watch_service.stall.websocket(watching_channel, drop, minutes)
+            drop.update_minutes(minutes)
 
     async def _send_discord_webhook(self, url: str, payload: dict) -> None:
         if not url:

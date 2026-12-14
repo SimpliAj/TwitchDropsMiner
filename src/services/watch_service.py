@@ -18,6 +18,7 @@ from src.config import CALL, GQL_OPERATIONS, WATCH_INTERVAL, WebsocketTopic
 from src.exceptions import GQLException, MinerException
 from src.i18n import _
 from src.models import RewardCampaign
+from src.services.drop_stall import DropStall
 from src.utils import task_wrapper
 
 
@@ -82,6 +83,9 @@ class WatchService:
             twitch: The Twitch client instance
         """
         self._twitch = twitch
+        self.stall = DropStall(twitch)
+        # A channel the user clicked: a stall never switches away from it.
+        self.picked_channel_id: int | None = None
 
     def can_watch(self, channel: Channel) -> bool:
         """
@@ -133,6 +137,9 @@ class WatchService:
         if watching_channel is None or watching_channel.banned or not self.can_watch(watching_channel):
             return True
 
+        if self.stall.defer_return(channel, watching_channel, monotonic()):
+            return False
+
         channel_order = self._twitch._channel_service.get_priority(channel)
         watching_order = self._twitch._channel_service.get_priority(watching_channel)
 
@@ -155,6 +162,13 @@ class WatchService:
             channel: The channel to start watching
             update_status: Whether to print status message and update status bar
         """
+        if channel.id != self.picked_channel_id:
+            self.picked_channel_id = None
+        if self.picked_channel_id is not None or self._twitch.is_manual_mode():
+            self.stall.clear()
+        previous = self._twitch.watching_channel.get_with_default(None)
+        if previous is None or previous.id != channel.id:
+            self.stall.channel_changed(channel)
         self._twitch.gui.channels.set_watching(channel)
         self._twitch.watching_channel.set(channel)
         # Predictions before CommunityPoints before Moments: betting is the feature
@@ -211,6 +225,10 @@ class WatchService:
             self._twitch.print(status_text)
             self._twitch.gui.status.update(status_text)
 
+    def _switch(self, channel: Channel) -> None:
+        self._twitch.watch(channel)
+        asyncio.create_task(self._twitch._irc_service.join(channel.name))
+
     def subscribe_predictions_now(self) -> None:
         idle_parallel = getattr(self._twitch.settings, "idle_parallel", True)
         idle_set = self._twitch._idle_channels_set
@@ -240,6 +258,7 @@ class WatchService:
 
         Clears the watching channel and updates GUI elements.
         """
+        self.stall.clear()
         self._twitch.gui.clear_drop()
         self._twitch.watching_channel.clear()
         self._twitch.gui.channels.clear_watching()
@@ -377,6 +396,7 @@ class WatchService:
                 self._twitch._health_monitor.record_watch_ok()
                 fail_since = None
             else:
+                self.stall.interrupt()
                 logger.log(CALL, f"Watch requested failed for channel: {channel.name}")
                 if fail_since is None or fail_channel is not channel:
                     fail_since, fail_channel = monotonic(), channel
@@ -392,6 +412,10 @@ class WatchService:
             # A ten-second poll fits inside Twitch's rolling segment window.
             await self.watch_sleep(max(0, 10 - (monotonic() - started)))
             if stream is None or not channel._watch_current(stream):
+                self.stall.interrupt()
+                continue
+            if (previous := self.stall.watch_result(channel, succeeded, monotonic())) is not None:
+                self._switch(previous)
                 continue
             if monotonic() < next_progress:
                 continue
@@ -443,6 +467,7 @@ class WatchService:
                 ) is None
                 if rewards_only:
                     handled = True
+                    self.stall.clear()
 
                 # Solution 1: use GQL to query for the currently mined drop status
                 drop_data = None
@@ -474,12 +499,22 @@ class WatchService:
                         drop_data = None
 
                 if not channel._watch_current(stream):
+                    self.stall.interrupt()
                     continue
 
-                if drop_data is not None:
+                if isinstance(drop_data, dict) and isinstance(drop_data.get("dropID"), str):
                     gql_drop: TimedDrop | None = self._twitch._drops.get(drop_data["dropID"])
-                    if gql_drop is not None and gql_drop.can_earn(channel):
-                        gql_drop.update_minutes(drop_data["currentMinutesWatched"])
+                    minutes = drop_data.get("currentMinutesWatched")
+                    if (
+                        gql_drop is not None and type(minutes) is int and minutes >= 0
+                        and gql_drop.can_earn(channel)
+                    ):
+                        if minutes != gql_drop.real_current_minutes:
+                            self.stall.interrupt()
+                        gql_drop.update_minutes(minutes)
+                        alternative = self.stall.alternative(channel, gql_drop, minutes, monotonic())
+                        if alternative is not None:
+                            self._switch(alternative)
                         drop_text: str = (
                             f"{gql_drop.name} ({gql_drop.campaign.game}, "
                             f"{gql_drop.current_minutes}/{gql_drop.required_minutes})"
@@ -490,6 +525,7 @@ class WatchService:
                 # Solution 2: If GQL fails, figure out which campaign we're most likely mining
                 # right now, and then bump up the minutes on it's drops
                 if not handled:
+                    self.stall.interrupt()
                     active_campaign = self._twitch._inventory_service.get_active_campaign(
                         channel, exclude_rewards=rewards_ok
                     )

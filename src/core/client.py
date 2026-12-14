@@ -878,6 +878,7 @@ class Twitch:
                     if watching_channel and selected_channel.game != watching_channel.game:
                         self.enter_manual_mode(selected_channel)
                     new_watching = selected_channel
+                    self._watch_service.picked_channel_id = selected_channel.id
                 # Handle manual mode
                 elif self.is_manual_mode():
                     # Try to stay on manual target channel
