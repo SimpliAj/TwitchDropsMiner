@@ -183,7 +183,7 @@
       "proxy_url_label": "Proxy URL:",
       "set_proxy": "Set Proxy",
       "verify_proxy": "Verify",
-      "proxy_url_help": "Leave empty to disable. HTTP/HTTPS proxies only (no SOCKS).",
+      "proxy_url_help": "Leave empty to disable. HTTP, HTTPS and SOCKS5 proxies (socks5:// or socks5h://).",
       "idle_watch": "Idle Watch",
       "idle_watch_help": "Channels to watch when no drops are available. Add in priority order.",
       "idle_auto_followed": "Auto: use followed channels",

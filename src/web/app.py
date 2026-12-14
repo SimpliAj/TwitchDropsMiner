@@ -1293,15 +1293,19 @@ async def update_settings(settings: SettingsUpdate, request: Request):
 
 
 def _proxy_problem(value: str | None) -> str | None:
-    """Why a proxy URL can't work, or None. Twitch requests use aiohttp, which only speaks HTTP proxies."""
+    """Why a proxy URL can't work, or None. SOCKS5 goes through an aiohttp-socks connector."""
+    from src.utils import socks_proxy
+
     url = (value or "").strip()
     if not url:
         return None
     scheme = url.split("://", 1)[0].lower() if "://" in url else ""
     if scheme.startswith("socks"):
-        return "SOCKS proxies aren't supported. Use an HTTP or HTTPS proxy (http://host:port or http://user:pass@host:port)."
+        if socks_proxy(url) is None:
+            return "Use socks5://host:port or socks5h://host:port (SOCKS4 isn't supported)."
+        return None
     if scheme not in ("http", "https"):
-        return "The proxy URL must start with http:// or https://"
+        return "The proxy URL must start with http://, https://, socks5:// or socks5h://"
     return None
 
 
@@ -1312,6 +1316,7 @@ async def verify_proxy(request: ProxyVerifyRequest):
 
     import aiohttp
 
+    from src.utils import proxy_connector, request_proxy
     from src.utils.string_utils import is_masked_proxy_url, mask_proxy_url, mask_text
 
     proxy_url = request.proxy.strip()
@@ -1330,8 +1335,8 @@ async def verify_proxy(request: ProxyVerifyRequest):
         start_time = time.time()
         # Test connection to Twitch
         async with (
-            aiohttp.ClientSession() as session,
-            session.get("https://www.twitch.tv", proxy=proxy_url, timeout=10) as response,
+            aiohttp.ClientSession(connector=proxy_connector(proxy_url)) as session,
+            session.get("https://www.twitch.tv", proxy=request_proxy(proxy_url), timeout=10) as response,
         ):
             # Just checking if we can connect and get a response
             if response.status < 500:

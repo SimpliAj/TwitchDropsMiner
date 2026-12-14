@@ -3889,7 +3889,7 @@ async function _saveSettingsNow() {
         const proxyHelp = document.getElementById('settings-proxy-help');
         if (proxyHelp) {
             if (body.proxy_error) { proxyHelp.textContent = '⚠ ' + body.proxy_error; proxyHelp.style.color = '#E5484D'; }
-            else if (proxyHelp.style.color) { proxyHelp.style.color = ''; proxyHelp.textContent = tr('gui.settings.proxy_url_help', 'Leave empty to disable. HTTP/HTTPS proxies only (no SOCKS).'); }
+            else if (proxyHelp.style.color) { proxyHelp.style.color = ''; proxyHelp.textContent = tr('gui.settings.proxy_url_help', 'Leave empty to disable. HTTP, HTTPS and SOCKS5 proxies (socks5:// or socks5h://).'); }
         }
         console.log('Settings saved automatically');
     } catch (error) {

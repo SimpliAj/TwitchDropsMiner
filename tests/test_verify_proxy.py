@@ -90,3 +90,18 @@ class TestVerifyProxy(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestVerifySocksProxy(unittest.TestCase):
+    setUp = TestVerifyProxy.setUp
+    tearDown = TestVerifyProxy.tearDown
+
+    def test_socks_proxy_uses_a_connector_not_a_request_proxy(self):
+        mock_response = AsyncMock()
+        mock_response.status = 200
+        self.mock_session.get.side_effect = lambda *args, **kwargs: MockResponseContext(mock_response)
+        with patch("src.utils.proxy_connector") as connector:
+            result = asyncio.run(verify_proxy(ProxyVerifyRequest(proxy="socks5h://proxy.example:1080")))
+        self.assertTrue(result["success"])
+        connector.assert_called_once_with("socks5h://proxy.example:1080")
+        self.assertIsNone(self.mock_session.get.call_args.kwargs["proxy"])

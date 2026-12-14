@@ -25,6 +25,9 @@ from .json_utils import (
     merge_json,
 )
 
+# Proxy routing
+from .proxy import proxy_connector, request_proxy, socks_proxy
+
 # Rate limiting
 from .rate_limiter import RateLimiter
 
@@ -55,6 +58,10 @@ __all__ = [
     "merge_case_variant_keys",
     "merge_json",
     "SERIALIZE_ENV",
+    # Proxy routing
+    "proxy_connector",
+    "request_proxy",
+    "socks_proxy",
     # Async helpers
     "first_to_complete",
     "format_traceback",

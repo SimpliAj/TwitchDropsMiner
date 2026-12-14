@@ -306,7 +306,7 @@
       "proxy_url_label": "Proxy-URL:",
       "set_proxy": "Proxy festlegen",
       "verify_proxy": "Überprüfen",
-      "proxy_url_help": "Leer lassen zum Deaktivieren. Nur HTTP/HTTPS-Proxys (kein SOCKS).",
+      "proxy_url_help": "Leer lassen zum Deaktivieren. HTTP-, HTTPS- und SOCKS5-Proxys (socks5:// oder socks5h://).",
       "idle_watch": "Leerlauf-Beobachtung",
       "idle_watch_help": "Kanäle, die beobachtet werden, wenn keine Drops verfügbar sind. In Prioritätsreihenfolge hinzufügen.",
       "idle_auto_followed": "Automatisch: gefolgte Kanäle verwenden",

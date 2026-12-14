@@ -20,6 +20,7 @@ from src.utils import (
     create_nonce,
     format_traceback,
     json_minify,
+    request_proxy,
     task_wrapper,
 )
 from src.utils.string_utils import mask_proxy_url
@@ -184,15 +185,20 @@ class Websocket:
         Yields:
             Connected websocket instances
         """
-        session = await self._twitch.get_session()
         backoff = ExponentialBackoff(**kwargs)
-        proxy = self._twitch.settings.proxy or None
-        ws_logger.info(
-            f"Websocket[{self._idx}] connecting with {'no' if proxy is None else mask_proxy_url(proxy)} proxy"
-        )
+        logged_proxy: object = object()
         for delay in backoff:
+            # Read both per attempt so a reconnect follows a changed proxy setting.
+            proxy = self._twitch.settings.proxy or None
+            if proxy != logged_proxy:
+                logged_proxy = proxy
+                ws_logger.info(
+                    f"Websocket[{self._idx}] connecting with "
+                    f"{'no' if proxy is None else mask_proxy_url(proxy)} proxy"
+                )
             try:
-                async with session.ws_connect(ws_url, proxy=proxy, heartbeat=30) as websocket:
+                session = await self._twitch.get_session()
+                async with session.ws_connect(ws_url, proxy=request_proxy(proxy), heartbeat=30) as websocket:
                     yield websocket
                     backoff.reset()
             except (
