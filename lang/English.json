@@ -398,6 +398,7 @@
       "no_campaign": "No campaign",
       "fallback": "Fallback",
       "reward_order_hint": "Sorted by reward type first (Settings → Mining). Mining list order only breaks ties.",
+      "auto_order_hint": "Sorted by campaign end date (Auto-prioritize in Settings → Mining). Turn it off to order games by hand.",
       "no_campaign_running": "No running drop campaign for {games} right now. Idle watch collects channel points meanwhile."
     },
     "main_stats": {

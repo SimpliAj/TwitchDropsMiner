@@ -2291,15 +2291,18 @@ function updateLoginStatus(data) {
 function updateWantedOrderHint() {
     const hint = document.getElementById('wanted-order-hint');
     if (!hint) return;
-    const on = state.settings?.reward_priority_enabled === true;
-    hint.textContent = on ? tr('gui.wanted.reward_order_hint', 'Sorted by reward type first (Settings → Mining). Mining list order only breaks ties.') : '';
-    hint.style.display = on ? 'block' : 'none';
+    const reward = state.settings?.reward_priority_enabled === true;
+    const auto = !reward && state.settings?.auto_prioritize === true;
+    hint.textContent = reward ? tr('gui.wanted.reward_order_hint', 'Sorted by reward type first (Settings → Mining). Mining list order only breaks ties.')
+        : auto ? tr('gui.wanted.auto_order_hint', 'Sorted by campaign end date (Auto-prioritize in Settings → Mining). Turn it off to order games by hand.') : '';
+    hint.style.display = reward || auto ? 'block' : 'none';
 }
 
 function updateSettingsUI(settings) {
     state.settings = settings;
     renderIntegrity();
     updateWantedOrderHint();
+    if (_wantedTree.length) renderWantedItems(_wantedTree);  // sort switches decide whether rows can move
     state.settingsLoaded = true;
     document.getElementById('dark-mode').checked = settings.dark_mode || false;
     const listViewToggle = document.getElementById('inventory-list-view');
@@ -5672,6 +5675,8 @@ document.addEventListener('DOMContentLoaded', () => {
         state.settings.auto_prioritize = this.checked;
         saveSettings();
         if (this.checked) sortGamesByEndDate();
+        updateWantedOrderHint();
+        renderWantedItems(_wantedTree);
     });
     document.getElementById('auto-add-linked-toggle')?.addEventListener('change', function() {
         state.settings.auto_add_linked = this.checked;
@@ -6272,6 +6277,8 @@ let _pendingWantedTree = null;
 
 // Wanted-queue rows that sit on games_to_watch, in queue order (the only ones that can move).
 function movableWantedGames() {
+    // The server re-sorts the queue on every update with these on, so a manual move wouldn't stick.
+    if (state.settings?.auto_prioritize === true || state.settings?.reward_priority_enabled === true) return [];
     const watch = new Set((state.settings.games_to_watch || []).map(g => g.toLowerCase()));
     return _wantedTree.filter(g => !g.fallback && watch.has((g.game_name || '').toLowerCase())).map(g => g.game_name);
 }
@@ -6328,6 +6335,7 @@ function renderWantedItems(tree) {
 
     // Only rows on the watch list can be moved; fallback and preferred-only rows stay put.
     const movable = movableWantedGames();
+    const autoSorted = state.settings?.auto_prioritize === true || state.settings?.reward_priority_enabled === true;
     tree.forEach((gameGroup, index) => {
         const totalDrops = gameGroup.campaigns.reduce((n, c) => n + c.drops.length, 0);
         let iconUrl = gameGroup.game_icon
@@ -6410,7 +6418,9 @@ function renderWantedItems(tree) {
         if (gameGroup.fallback || movePos < 0) row.draggable = false;
         const headerParts = gameGroup.fallback
             ? [iconEl, badge, nameColEl, countEl, toggleEl]
-            : [handle, badge, iconEl, nameColEl, countEl, moveUpEl, moveDownEl, toggleEl, removeEl];
+            : autoSorted
+                ? [badge, iconEl, nameColEl, countEl, toggleEl, removeEl]
+                : [handle, badge, iconEl, nameColEl, countEl, moveUpEl, moveDownEl, toggleEl, removeEl];
 
         // Header row click → toggle expand
         const headerEl = makeElement('div', { class: 'wq-header' }, '', el => {
