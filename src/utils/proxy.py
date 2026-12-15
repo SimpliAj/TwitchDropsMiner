@@ -6,14 +6,21 @@ import ssl
 from typing import Any
 
 import aiohttp
-from aiohttp_socks import (
-    ProxyConnectionError,
-    ProxyConnector,
-    ProxyError,
-    ProxyTimeoutError,
-    ProxyType,
-)
 from yarl import URL
+
+
+try:
+    from aiohttp_socks import (
+        ProxyConnectionError,
+        ProxyConnector,
+        ProxyError,
+        ProxyTimeoutError,
+        ProxyType,
+    )
+except ImportError:  # source installs updated without `pip install -e .`: start anyway, only SOCKS needs it
+    ProxyConnector = None
+
+SOCKS_MISSING = "SOCKS5 proxies need the aiohttp-socks package: run `pip install -e .` (or `pip install aiohttp-socks`) and restart."
 
 
 SOCKS_SCHEMES = ("socks5", "socks5h")
@@ -39,7 +46,7 @@ def request_proxy(proxy: str | None) -> str | None:
     return None if not proxy or socks_proxy(proxy) else proxy
 
 
-class SocksConnector(ProxyConnector):
+class SocksConnector(ProxyConnector if ProxyConnector is not None else object):
     """Raise aiohttp's connection errors, which TDM's retry loops handle, for SOCKS failures.
 
     aiohttp-socks raises its own exception types, which subclass only Exception.
@@ -69,6 +76,9 @@ def proxy_connector(proxy: str | None, **kwargs: Any) -> SocksConnector | None:
     """Return a SOCKS5 connector for a usable SOCKS setting; None keeps aiohttp's default connector."""
     if (socks := socks_proxy(proxy)) is None:
         return None
+    if ProxyConnector is None:
+        # Fail closed: silently going direct would leak the real IP the proxy is meant to hide.
+        raise RuntimeError(SOCKS_MISSING)
     url = URL(socks)
     assert url.host is not None and url.port is not None
     # socks5 and socks5h both resolve hostnames at the proxy, as Chromium does for SOCKS5.

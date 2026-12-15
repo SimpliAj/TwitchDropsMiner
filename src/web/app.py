@@ -1335,6 +1335,7 @@ async def update_settings(settings: SettingsUpdate, request: Request):
 def _proxy_problem(value: str | None) -> str | None:
     """Why a proxy URL can't work, or None. SOCKS5 goes through an aiohttp-socks connector."""
     from src.utils import socks_proxy
+    from src.utils.proxy import SOCKS_MISSING, ProxyConnector
 
     url = (value or "").strip()
     if not url:
@@ -1343,7 +1344,7 @@ def _proxy_problem(value: str | None) -> str | None:
     if scheme.startswith("socks"):
         if socks_proxy(url) is None:
             return "Use socks5://host:port or socks5h://host:port (SOCKS4 isn't supported)."
-        return None
+        return SOCKS_MISSING if ProxyConnector is None else None
     if scheme not in ("http", "https"):
         return "The proxy URL must start with http://, https://, socks5:// or socks5h://"
     return None
