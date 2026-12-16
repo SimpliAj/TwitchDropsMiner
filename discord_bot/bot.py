@@ -199,7 +199,7 @@ def _clean_snapshot(snap) -> dict:
 
 
 def live_stats_layout(
-    total_drops: int, today_drops: int, total_cp: int, cp_today: int, online: int, miners: int,
+    total_drops: int, today_drops: int, total_cp: int, cp_today: int, online: int,
     wins: int, losses: int, net: int, staked: int, strategy: str | None,
     extra: discord.ui.View | None = None,
 ) -> discord.ui.LayoutView:
@@ -208,7 +208,7 @@ def live_stats_layout(
     box = discord.ui.Container(accent_colour=COLOR_TWITCH)
     head = (
         "## 📊 TwitchDropsMiner\n"
-        f"-# Live stats from all linked miners · 🟢 {online} of {miners} online"
+        f"-# Live stats from all linked miners · 🟢 {online} online"
     )
     if client.user and client.user.display_avatar:
         box.add_item(discord.ui.Section(discord.ui.TextDisplay(head), accessory=discord.ui.Thumbnail(client.user.display_avatar.url)))
@@ -870,7 +870,6 @@ class TwitchDropsBot(discord.Client):
         pred_total_bet = 0
         strategy_counter: Counter = Counter()
         online = 0
-        miners = 0
 
         # Only iterate the requesting user's pairings (or all if no owner specified)
         source = {owner_uid: self.users_data[owner_uid]} if owner_uid and owner_uid in self.users_data else self.users_data
@@ -923,7 +922,6 @@ class TwitchDropsBot(discord.Client):
         fresh_after = datetime.now(timezone.utc).timestamp() - 2400  # answered in the last pass(es)
         changed = False
         for pairing, (fresh, today) in zip(pairings, results):
-            miners += 1
             if fresh is not None:
                 pairing["live_cache"] = fresh
                 changed = True
@@ -951,7 +949,7 @@ class TwitchDropsBot(discord.Client):
             save_pairings(self.users_data)
 
         return live_stats_layout(
-            total_drops, today_drops, total_cp, cp_today_total, online, miners,
+            total_drops, today_drops, total_cp, cp_today_total, online,
             pred_wins, pred_losses, pred_net, pred_total_bet,
             strategy_counter.most_common(1)[0][0] if strategy_counter else None, extra,
         )
