@@ -1012,6 +1012,10 @@
                 <!-- Predictions History -->
                 <section class="panel analytics-pred-full">
                     <h2 data-i18n="gui.analytics.predictions_history">Predictions History</h2>
+                    <div style="display:flex;gap:6px;margin-top:12px" id="pred-range-group">
+                        <button type="button" class="range-btn active-range" data-days="30" aria-pressed="true" data-i18n="gui.analytics.pred_range_30">30 days</button>
+                        <button type="button" class="range-btn" data-days="0" aria-pressed="false" data-i18n="gui.analytics.pred_range_all">All</button>
+                    </div>
                     <div id="pred-summary" style="display:flex;gap:12px;margin:16px 0;flex-wrap:wrap"></div>
                     <div class="pred-channels" id="pred-channel-table"></div>
                     <div class="pred-table-wrap">

@@ -4891,6 +4891,17 @@ async function reloadCampaigns() {
 
 let predHistoryFullList = [];
 let predHistoryPage = 1;
+let predRangeDays = 30;  // 0 = all
+
+document.querySelectorAll('#pred-range-group .range-btn').forEach(btn => btn.addEventListener('click', () => {
+    predRangeDays = Number(btn.dataset.days);
+    document.querySelectorAll('#pred-range-group .range-btn').forEach(b => {
+        b.classList.toggle('active-range', b === btn);
+        b.setAttribute('aria-pressed', String(b === btn));
+    });
+    predHistoryPage = 1;
+    renderPredictions(predHistoryFullList);
+}));
 
 async function loadPredictions() {
     try {
@@ -4902,7 +4913,9 @@ async function loadPredictions() {
     } catch(e) {}
 }
 
-function renderPredictions(preds) {
+function renderPredictions(allPreds) {
+    const since = Date.now() - predRangeDays * 86400000;
+    const preds = predRangeDays ? allPreds.filter(p => new Date(p.ts).getTime() >= since) : allPreds;
     const wins = preds.filter(p => p.result === "WIN").length;
     const losses = preds.filter(p => p.result === "LOSE").length;
     const net = preds.filter(p => ["WIN", "LOSE"].includes(p.result)).reduce((s, p) => s + (p.points_won || 0) - (p.points_bet || 0), 0);

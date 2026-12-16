@@ -606,6 +606,8 @@
       "pred_col_result": "Ergebnis",
       "pred_col_won": "Gewonnen",
       "pred_total": "Gesamt",
+      "pred_range_30": "30 Tage",
+      "pred_range_all": "Alle",
       "pred_win_rate": "Gewinnquote",
       "pred_net": "Netto",
       "pred_refunded": "Erstattet",
