@@ -8,7 +8,7 @@ from src.config.constants import MAX_EXTRA_MINUTES, UNCREDITED_CHANNELS, UNCREDI
 from src.models.campaign import DropsCampaign
 
 
-def _campaign(minutes=10):
+def _campaign(minutes=10, ids=("drop",)):
     now = datetime.now(timezone.utc)
     twitch = MagicMock()
     twitch.settings.blacklisted_drop_ids = []
@@ -27,7 +27,7 @@ def _campaign(minutes=10):
         "status": "ACTIVE",
         "allow": {"channels": [], "isEnabled": True},
         "timeBasedDrops": [{
-            "id": "drop",
+            "id": drop_id,
             "name": "Drop",
             "benefitEdges": [{"benefit": {
                 "id": "b", "name": "B", "distributionType": "DIRECT_ENTITLEMENT",
@@ -38,7 +38,7 @@ def _campaign(minutes=10):
             "requiredMinutesWatched": 60,
             "preconditionDrops": [],
             "self": {"currentMinutesWatched": minutes, "isClaimed": False, "dropInstanceID": None},
-        }],
+        } for drop_id in ids],
     }
     return DropsCampaign(twitch, data, {})
 
@@ -54,7 +54,7 @@ def _fail(drop, channel):
     """Watch the channel until the extra-minute cutoff."""
     channel.game = drop.campaign.game
     drop.extra_current_minutes = MAX_EXTRA_MINUTES - 1
-    assert drop._bump_minutes(channel)
+    drop.campaign.bump_minutes(channel)
 
 
 def _drop():
@@ -75,6 +75,18 @@ def test_failed_channel_is_marked_and_drop_stays_earnable(caplog):
     assert any("trying another channel (1/3)" in r.getMessage() for r in caplog.records)
     drop._failed_channels[1] = datetime.now(timezone.utc) - timedelta(seconds=1)
     assert drop.can_earn(a)
+
+
+def test_drops_sharing_a_channel_reach_the_cutoff_together():
+    campaign = _campaign(ids=("drop", "drop2"))
+    a, b = _Chan(1), _Chan(2)
+    a.game = b.game = campaign.game
+    for _ in range(MAX_EXTRA_MINUTES):
+        campaign.bump_minutes(a)
+    campaign.bump_minutes(b)
+    for drop in campaign.drops:
+        assert set(drop._failed_channels) == {1}  # b had only one minute
+        assert drop.extra_current_minutes == 1
 
 
 def test_third_channel_holds_one_hour_then_doubles_capped(caplog):

@@ -574,11 +574,7 @@ class TimedDrop(BaseDrop):
             self.extra_current_minutes += 1
             self._on_state_changed()
             self._try_immediate_claim()
-            if self.extra_current_minutes >= MAX_EXTRA_MINUTES:
-                if channel is not None and self.campaign.marks_channels:
-                    self._mark_channel_failed(channel)
-                    self._on_state_changed()
-                return True
+            return self.extra_current_minutes >= MAX_EXTRA_MINUTES
         return False
 
     async def claim(self) -> bool:

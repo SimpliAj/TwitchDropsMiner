@@ -269,11 +269,15 @@ class DropsCampaign:
         Used when websocket updates aren't available.
         """
         self.progress_revision += 1
-        # NOTE: Use a temporary list to ensure all drops are bumped before checking
-        if any(drop._bump_minutes(channel) for drop in self.drops):
-            # Executes if any drop's extra_current_minutes reach MAX_ESTIMATED_MINUTES
-            # TODO: Figure out a better way to handle this case
-            if not self.marks_channels:
+        # Bump every drop before marking: a mark blocks the channel for the whole campaign, so the
+        # other drops would stay a minute behind and blame the next channel for this one.
+        reached = [drop for drop in self.drops if drop._bump_minutes(channel)]
+        if reached:
+            if self.marks_channels:
+                for drop in reached:
+                    drop._mark_channel_failed(channel)
+                    drop._on_state_changed()
+            else:
                 logger.info(
                     f'Campaign "{self.name}" ({self.game.name}): no progress reported by Twitch, switching channel'
                 )
