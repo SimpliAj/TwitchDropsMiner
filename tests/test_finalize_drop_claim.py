@@ -50,7 +50,9 @@ class TestFinalizeDropClaim(unittest.IsolatedAsyncioTestCase):
             finalize_drop_claim(twitch, campaign, drop)
             await asyncio.sleep(0)
 
-        mock_save.assert_called_once_with("Some Game", "Some Drop", "Some Reward", "https://example.com/img.png")
+        mock_save.assert_called_once_with(
+            "Some Game", "Some Drop", "Some Reward", "https://example.com/img.png", "drop-1"
+        )
         twitch._message_handler_service._send_discord_webhook.assert_called_once()
 
     async def test_second_call_for_same_drop_is_a_noop(self):

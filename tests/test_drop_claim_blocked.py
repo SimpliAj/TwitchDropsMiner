@@ -40,6 +40,20 @@ def _make_drop(drop_id="d1", claim_id="inst-1", minutes=0):
     return TimedDrop(campaign, data, {}), twitch
 
 
+class TestClaimAfterRestart(unittest.IsolatedAsyncioTestCase):
+    async def test_recorded_drop_is_claimed_again_without_announcing(self):
+        for recorded, prints in ((False, 1), (True, 0)):
+            drop, twitch = _make_drop()
+            twitch._claim_finalized_drops = set()
+            twitch.gql_request = AsyncMock(
+                return_value={"data": {"claimDropRewards": {"status": "ELIGIBLE_FOR_ALL"}}}
+            )
+            with patch.object(drop_module, "claim_recorded", return_value=recorded):
+                self.assertTrue(await drop.claim())
+            twitch.gql_request.assert_awaited_once()
+            self.assertEqual(twitch.print.call_count, prints)
+
+
 class TestClaimBlocked(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         drop_history._manual_claim_notified.clear()

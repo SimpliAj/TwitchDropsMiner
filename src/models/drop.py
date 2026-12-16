@@ -21,7 +21,7 @@ from src.exceptions import GQLException
 from src.i18n import _
 from src.models.benefit import Benefit
 from src.services import drop_minutes_cache
-from src.services.drop_history import finalize_drop_claim, notify_manual_claim
+from src.services.drop_history import claim_recorded, finalize_drop_claim, notify_manual_claim
 
 
 if TYPE_CHECKING:
@@ -241,6 +241,9 @@ class BaseDrop:
             if _blocked_claims.pop(self.id, None) is not None:
                 self._on_state_changed()
             if self.quiet_claim:
+                return result
+            if claim_recorded(self.id):
+                logger.info(f"Claimed again, Twitch still listed it as unclaimed: {self.name} ({self.id})")
                 return result
             claim_text = (
                 f"{self.campaign.game.name}\n"

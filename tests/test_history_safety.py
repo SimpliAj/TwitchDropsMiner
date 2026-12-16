@@ -1,5 +1,5 @@
 import json
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import pytest
 from pydantic import ValidationError
@@ -55,3 +55,21 @@ def test_settings_load_clamps_hand_edited_values(tmp_path):
         s.load()
     assert s.minimum_refresh_interval_minutes == 1
     assert s.connection_quality == settings_mod.default_settings["connection_quality"]
+
+
+def test_claim_repeated_after_a_restart_is_recorded_once(tmp_path):
+    drop = MagicMock(id="drop-1", quiet_claim=False)
+    drop.name = "Drop"
+    drop.benefits = []
+    drop.rewards_text.return_value = "Reward"
+    campaign = MagicMock()
+    campaign.game.name = "Game"
+    with patch.object(drop_history, "_account_data_dir", return_value=tmp_path), \
+            patch.object(drop_history, "_send_drop_webhook") as webhook, \
+            patch("src.services.game_complete.game_complete.check"):
+        for _run in range(2):  # a new client has an empty in-memory set
+            drop_history.finalize_drop_claim(MagicMock(_claim_finalized_drops=set()), campaign, drop)
+        assert drop_history.claim_recorded("drop-1")
+        assert not drop_history.claim_recorded("drop-2")
+    assert len(json.loads((tmp_path / "drops_history.json").read_text())) == 1
+    webhook.assert_called_once()

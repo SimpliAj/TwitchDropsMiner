@@ -73,8 +73,15 @@ def _read_history(hist_file) -> list | None:
     return []
 
 
+def claim_recorded(drop_id: str) -> bool:
+    """Whether this drop is already in the saved history. Twitch can list a claimed drop as
+    unclaimed for hours, so after a restart it is claimed again and must not count twice."""
+    history = _read_history(_account_data_dir() / "drops_history.json")
+    return any(entry.get("drop_id") == drop_id for entry in history or [])
+
+
 def save_drop_claim(
-    game_name: str, drop_name: str, reward_text: str, image_url: str | None
+    game_name: str, drop_name: str, reward_text: str, image_url: str | None, drop_id: str | None = None
 ) -> bool:
     """Append a history entry. Returns False when the entry could not be written."""
     acct_dir = _account_data_dir()
@@ -86,6 +93,8 @@ def save_drop_claim(
         "reward": reward_text,
         "image_url": image_url,
     }
+    if drop_id is not None:
+        entry["drop_id"] = drop_id
     history = _read_history(hist_file)
     if history is None:
         return False
@@ -129,12 +138,16 @@ def finalize_drop_claim(twitch: Twitch, campaign: DropsCampaign, drop: TimedDrop
     if drop.id in twitch._claim_finalized_drops:
         return
     twitch._claim_finalized_drops.add(drop.id)
+    if claim_recorded(drop.id):
+        twitch.gui.broadcast_wanted_items()
+        return  # recorded and announced before the last restart
 
     save_drop_claim(
         campaign.game.name,
         drop.name,
         drop.rewards_text(),
         drop.benefits[0].image_url if drop.benefits else None,
+        drop.id,
     )
 
     _send_drop_webhook(twitch, drop, {
