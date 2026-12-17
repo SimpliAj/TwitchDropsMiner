@@ -184,6 +184,14 @@ def _num(value) -> int:
     return int(value) if isinstance(value, (int, float)) and not isinstance(value, bool) and abs(value) < 10**12 else 0
 
 
+def _points_won(won: int, bet: int) -> int:
+    """Miners up to v1.10.5 divided by 1 when nobody else backed the winner: the stored win is
+    then exactly stake x pool. The real payout is the stake plus that pool."""
+    if bet > 0 and won > bet * 100 and won % bet == 0:
+        return bet + won // bet
+    return won
+
+
 def _clean_snapshot(snap) -> dict:
     """A stored live-stats snapshot with only well-typed, bounded values."""
     if not isinstance(snap, dict):
@@ -895,7 +903,7 @@ class TwitchDropsBot(discord.Client):
                 bet = _num(pr.get("points_bet"))
                 if pr.get("result") == "WIN":
                     snap["wins"] += 1
-                    snap["net"] += _num(pr.get("points_won")) - bet
+                    snap["net"] += _points_won(_num(pr.get("points_won")), bet) - bet
                     snap["staked"] += bet
                 elif pr.get("result") == "LOSE":
                     snap["losses"] += 1
