@@ -91,6 +91,7 @@ class InventoryService:
         """
         self._twitch = twitch
         self._failed_fetches = 0
+        self._campaigns_skipped = False  # the last fetch lost campaigns to a Twitch-side error
         # Reward grants, claims and stale readings per group; outlives reloads and failed ones.
         self._reward_ledger = RewardLedger()
         self._reward_user: str | int | None = None
@@ -411,6 +412,12 @@ class InventoryService:
             return False
         return True
 
+    def _next_retry_delay(self) -> timedelta:
+        """Count a failed fetch: 2, 4, 8... minutes, up to the normal refresh interval."""
+        self._failed_fetches += 1
+        interval = timedelta(minutes=self._twitch.settings.minimum_refresh_interval_minutes)
+        return min(INVENTORY_RETRY_DELAY * 2 ** min(self._failed_fetches - 1, 10), interval)
+
     async def fetch_inventory(self) -> None:
         """
         Fetch the complete inventory including campaigns and drops.
@@ -426,13 +433,13 @@ class InventoryService:
         retry_after: timedelta | None = None
         try:
             await self._fetch_inventory()
-            self._failed_fetches = 0
+            if self._campaigns_skipped:
+                retry_after = self._next_retry_delay()
+                logger.warning(f"Some campaigns are missing; reloading in {retry_after}")
+            else:
+                self._failed_fetches = 0
         except GQLException as exc:
-            self._failed_fetches += 1
-            interval = timedelta(minutes=self._twitch.settings.minimum_refresh_interval_minutes)
-            retry_after = min(
-                INVENTORY_RETRY_DELAY * 2 ** min(self._failed_fetches - 1, 10), interval
-            )
+            retry_after = self._next_retry_delay()
             # "failed integrity check" / IntegrityCheckFailed on dropCampaigns:
             # ClientType.WEB's GQL requests need a real Client-Integrity token
             # (see _AuthState._ensure_integrity_token) that a browser JS
@@ -467,6 +474,7 @@ class InventoryService:
     async def _fetch_inventory(self) -> None:
         status_update = self._twitch.gui.status.update
         status_update(_.t["gui"]["status"]["fetching_inventory"])
+        self._campaigns_skipped = False
 
         # fetch in-progress campaigns (inventory)
         response = await self._twitch.gql_request(GQL_OPERATIONS["Inventory"])
@@ -551,6 +559,8 @@ class InventoryService:
                     logger.error(f"Failed to fetch campaign details for a chunk, skipping it: {exc}")
                     if "IntegrityCheckFailed" in str(exc):
                         self._twitch._auth_state.reject_integrity_token()
+                    else:
+                        self._campaigns_skipped = True
                     continue
                 # merge the inventory and campaigns datas together
                 detailed.update(chunk_campaigns_data)

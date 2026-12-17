@@ -81,6 +81,7 @@ class TestInventoryServiceChunkResilience(unittest.IsolatedAsyncioTestCase):
             # Should NOT raise, despite one chunk's fetch_campaigns() failing.
             await service._fetch_inventory()
 
+        self.assertTrue(service._campaigns_skipped)
         # Only the surviving chunk's 5 campaigns made it into the inventory.
         self.assertEqual(len(twitch.inventory), 5)
         self.assertEqual({c.id for c in twitch.inventory}, {f"c{i}" for i in range(20, 25)})
@@ -184,6 +185,21 @@ class TestInventoryFailureRetry(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(
             delays, [timedelta(minutes=m) for m in (2, 4, 8, 16, 30, 30)] + [None, timedelta(minutes=2)]
         )
+
+    async def test_skipped_campaigns_reload_early_until_complete(self):
+        twitch = self._twitch()
+        service = InventoryService(twitch)
+        skipped = [True, True, False]
+
+        async def fetch():
+            service._campaigns_skipped = skipped.pop(0)
+
+        with patch.object(service, "_fetch_inventory", side_effect=fetch):
+            for _ in range(3):
+                await service.fetch_inventory()
+                await twitch._mnt_task
+        delays = [c.args[0] for c in twitch._maintenance_service.run_maintenance_task.call_args_list]
+        self.assertEqual(delays, [timedelta(minutes=2), timedelta(minutes=4), None])
 
     async def test_campaign_without_details_is_skipped(self):
         twitch = self._twitch()

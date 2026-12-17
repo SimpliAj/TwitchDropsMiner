@@ -78,6 +78,20 @@ class TestGQLClientServiceErrorRetryBudget(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result, [{"data": {"ok": True}}])
         self.assertEqual(self._http_client.request.call_count, 3)
 
+    async def test_retries_gateway_errors_within_the_budget(self):
+        bad = {"errors": [{"message": "502: Bad Gateway"}]}
+        gql_client = self._make_client([[bad], [{"data": {"ok": True}}]])
+        with patch("src.api.gql_client.asyncio.sleep", new=AsyncMock()):
+            self.assertEqual(await gql_client.request([MagicMock()]), [{"data": {"ok": True}}])
+
+        gql_client = self._make_client([[bad] for _ in range(5)])
+        with (
+            patch("src.api.gql_client.asyncio.sleep", new=AsyncMock()),
+            self.assertRaises(GQLException),
+        ):
+            await gql_client.request([MagicMock()])
+        self.assertEqual(self._http_client.request.call_count, 4)
+
     async def test_gives_up_after_retry_budget_exhausted(self):
         # Retry budget is 3, so the 5th consecutive "service error" (1 initial
         # attempt + 3 retries = 4 requests total) should finally raise instead

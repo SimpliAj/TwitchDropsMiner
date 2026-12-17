@@ -97,7 +97,7 @@ class GQLClient:
             for op in (ops if isinstance(ops, list) else [ops])
         )
         backoff = ExponentialBackoff(maximum=60)
-        # Budget of retries for "service error" / "PersistedQueryNotFound".
+        # Budget of retries for "service error" / "PersistedQueryNotFound" / gateway errors.
         # These aren't retried indefinitely like service timeout/unavailable
         # below, because they can also mean a permanently broken persisted
         # query hash - retrying forever would just hang. But a single retry
@@ -141,9 +141,10 @@ class GQLClient:
                 if "errors" in response_json:
                     for error_dict in response_json["errors"]:
                         if "message" in error_dict:
-                            if retryable_errors_left > 0 and error_dict["message"] in (
-                                "service error",
-                                "PersistedQueryNotFound",
+                            if retryable_errors_left > 0 and (
+                                error_dict["message"] in ("service error", "PersistedQueryNotFound")
+                                # e.g. "502: Bad Gateway" inside an HTTP 200 reply
+                                or str(error_dict["message"]).startswith(("502", "503", "504"))
                             ):
                                 logger.error(
                                     f"Retrying a {error_dict['message']} for "
