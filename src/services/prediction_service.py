@@ -437,10 +437,12 @@ class PredictionService:
                     entry["result"] = "WIN"
                     # Estimate winnings from odds
                     outcomes = event.get("outcomes", [])
-                    total = sum(o.get("total_points", 0) for o in outcomes)
-                    chosen_pts = next((o.get("total_points", 1) for o in outcomes if o["id"] == entry["outcome_id"]), 1)
-                    odds = total / max(chosen_pts, 1)
-                    entry["points_won"] = int(entry["points_bet"] * odds)
+                    total = sum(o.get("total_points", 0) or 0 for o in outcomes)
+                    chosen_pts = next((o.get("total_points", 0) or 0 for o in outcomes if o["id"] == entry["outcome_id"]), 0)
+                    if chosen_pts < entry["points_bet"]:  # Twitch's totals don't include our stake yet
+                        chosen_pts += entry["points_bet"]
+                        total += entry["points_bet"]
+                    entry["points_won"] = int(entry["points_bet"] * total / max(chosen_pts, 1))
                 else:
                     entry["result"] = "LOSE"
                     entry["points_won"] = 0

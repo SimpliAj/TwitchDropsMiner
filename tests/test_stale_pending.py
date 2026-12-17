@@ -94,6 +94,21 @@ class TestRecordResultOverridesUnknown(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(result[0]["result"], "WIN")
 
+    async def test_win_nobody_else_backed_is_paid_from_the_pool(self):
+        hist = [{"event_id": "e", "ts": datetime.now(timezone.utc).isoformat(), "channel": "a",
+                 "result": "PENDING", "outcome_id": "o1", "points_bet": 5648, "points_won": 0}]
+        twitch = MagicMock()
+        twitch.settings.discord_webhook_points = ""
+        twitch.gui._broadcaster.emit = AsyncMock()
+        event = {"winning_outcome_id": "o1",
+                 "outcomes": [{"id": "o1", "total_points": 0}, {"id": "o2", "total_points": 3648}]}
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "predictions_history.json"
+            p.write_text(json.dumps(hist))
+            with patch("src.services.prediction_service._get_predictions_file", return_value=p):
+                await PredictionService(twitch)._record_result("e", event, "a")
+            self.assertEqual(json.loads(p.read_text())[0]["points_won"], 5648 + 3648)
+
     async def test_pending_entry_still_resolves_normally(self):
         hist = [{
             "event_id": "evt-10",
