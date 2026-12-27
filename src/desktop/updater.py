@@ -249,7 +249,7 @@ async def _fetch_sources(staging: Path) -> tuple[Path, str]:
     zip_name, sums_name = asset_names(release["version"], tag)
     assets = release["assets"]
     if zip_name not in assets or sums_name not in assets:
-        raise UpdateError(f"The release has no {zip_name} with a checksum file")
+        raise UpdateError(f"{zip_name} is still being built for this release, try again in a few minutes")
     sums = staging / sums_name
     await _download(assets[sums_name], sums, 1 << 20)
     zip_path = staging / zip_name

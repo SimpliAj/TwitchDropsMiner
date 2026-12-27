@@ -94,12 +94,14 @@ for run in $(gh run list --repo SimpliAj/twitchdropsminer --workflow docker-ghcr
   gh run cancel "$run" --repo SimpliAj/twitchdropsminer || true
 done
 
-echo "Creating GitHub Release $TAG..."
+echo "Creating GitHub Release $TAG as a draft..."
 gh release create "$TAG" \
   --repo SimpliAj/twitchdropsminer \
   --title "$TAG" \
+  --draft \
   --notes-file "$NOTES_FILE"
 
 echo ""
-echo "Done. $TAG pushed to main and released."
+echo "Done. $TAG pushed to main; the release stays a draft until the Windows and macOS builds"
+echo "attach their zips, then the last of them publishes it (users and Discord see it only then)."
 echo "docker-ghcr.yml will build and push the Docker image on this push to main."

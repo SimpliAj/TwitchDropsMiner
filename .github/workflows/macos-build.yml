@@ -110,3 +110,9 @@ jobs:
           for i in $(seq 1 30); do gh release view "$TAG" -R "$REPO" >/dev/null 2>&1 && break; sleep 20; done
           (cd dist && sha256sum TwitchDropsMiner-*-macos-*.zip > SHA256SUMS-macos.txt)
           gh release upload "$TAG" dist/TwitchDropsMiner-*-macos-*.zip dist/SHA256SUMS-macos.txt -R "$REPO" --clobber
+          # release.sh creates the release as a draft: publish it once every platform's zip is
+          # attached, so the in-app updater and the Discord post never offer a half-uploaded update
+          if [ "$(gh release view "$TAG" -R "$REPO" --json isDraft -q .isDraft)" = true ] && \
+             [ "$(gh release view "$TAG" -R "$REPO" --json assets -q '[.assets[].name | select(endswith(".zip"))] | length')" -ge 3 ]; then
+            gh release edit "$TAG" -R "$REPO" --draft=false --latest
+          fi
