@@ -940,9 +940,12 @@ async def test_loading_batches_progress_and_campaigns_into_one_request():
     twitch = _twitch()
     twitch.gql_request = _gql(_progress_response({"status": "IN_PROGRESS", "currentMinutesWatched": 5}))
     assert len(await InventoryService(twitch).fetch_reward_campaigns()) == 1
-    batch, hints, completed, artwork = (call.args[0] for call in twitch.gql_request.await_args_list)
+    batch, hints, lanes, completed, artwork = (
+        call.args[0] for call in twitch.gql_request.await_args_list
+    )
     assert [op["query"].split()[1] for op in batch] == ["RewardCampaignProgress", "RewardCampaigns"]
-    assert "RewardCampaignHints" in hints["query"] and twitch.gql_request.await_count == 4
+    assert "RewardCampaignHints" in hints["query"] and twitch.gql_request.await_count == 5
+    assert "RewardCampaignLanes" in lanes["query"]
     assert "CompletedRewardCampaigns" in completed["query"]
     # the reward has no thumbnail, so the optional artwork query runs separately
     assert "RewardCampaignArtwork" in artwork["query"] and "bannerImage" not in batch[1]["query"]
@@ -2011,3 +2014,42 @@ def test_credit_resets_the_strikes():
     credited = {"status": "IN_PROGRESS", "currentMinutesWatched": 15, "grantCount": 0}
     _uncredited_build(twitch, ledger, credited).apply_reward_progress(credited, _channel(twitch))
     assert GROUP_ID not in ledger.uncredited_strikes
+
+
+@pytest.mark.asyncio
+async def test_one_badge_lane_is_selected_per_track():
+    from types import SimpleNamespace
+
+    def camp(cid, gid, days):
+        return SimpleNamespace(
+            id=cid, timed_drops={gid: None}, ends_at=datetime.now(timezone.utc) + timedelta(days=days),
+            name=cid, drops=[SimpleNamespace(name=cid, benefits=[SimpleNamespace(name=cid + " badge")])],
+        )
+
+    evolutions, holiday, plain = camp("evo", "g1", 30), camp("holiday", "g2", 60), camp("other", "g3", 5)
+    sent = []
+
+    async def request(op):
+        sent.append(op)
+        if op["operationName"] == "ProgressionTrackSelections":
+            return {"data": {"trackSelections": []}}
+        return {"data": {"setTrackSelection": {"error": None}}}
+
+    twitch = _twitch()
+    twitch.gql_request = AsyncMock(side_effect=request)
+    service = InventoryService(twitch)
+    service._reward_lanes = {"g1": ("pokemon#t", "lane-evo"), "g2": ("pokemon#t", "lane-holiday")}
+
+    # nothing selected yet: the campaign ending first gets the lane, the other waits
+    kept = await service._select_lanes([holiday, evolutions, plain])
+    assert kept == [evolutions, plain]
+    assert sent[-1]["variables"]["input"] == {"track": "pokemon#t", "lane": "lane-evo"}
+
+    # the selected lane stays while it can earn: no second swap
+    sent.clear()
+    assert await service._select_lanes([holiday, evolutions]) == [evolutions]
+    assert sent == []
+
+    # its campaign is done for the day (not passed in anymore): swap to the other one
+    assert await service._select_lanes([holiday]) == [holiday]
+    assert sent[-1]["variables"]["input"]["lane"] == "lane-holiday"

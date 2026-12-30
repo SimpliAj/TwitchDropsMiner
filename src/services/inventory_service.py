@@ -25,6 +25,7 @@ from src.config.operations import (
     REWARD_CAMPAIGNS_QUERY,
     REWARD_COMPLETED_QUERY,
     REWARD_HINTS_QUERY,
+    REWARD_LANES_QUERY,
     REWARD_PROGRESS_QUERY,
 )
 from src.config.reward_priority import RewardPriority
@@ -95,6 +96,9 @@ class InventoryService:
         # Reward grants, claims and stale readings per group; outlives reloads and failed ones.
         self._reward_ledger = RewardLedger()
         self._reward_user: str | int | None = None
+        # Group ID -> (track, lane) for evolving badges, and the lane Twitch has selected per track.
+        self._reward_lanes: dict[str, tuple[str, str]] = {}
+        self._selected_lanes: dict[str, str] = {}
 
     async def fetch_campaigns(
         self, campaigns_chunk: list[tuple[str, JsonType]]
@@ -220,6 +224,72 @@ class InventoryService:
         )
 
     @staticmethod
+    def _parse_reward_lanes(response: JsonType) -> dict[str, tuple[str, str]]:
+        """Return (track, lane) by group ID for groups on a badge progression track."""
+        lanes: dict[str, tuple[str, str]] = {}
+        in_progress = response["data"]["currentUser"]["inventory"][
+            "viewerRewardDropCampaignsInProgress"
+        ]
+        for campaign in _as_list(in_progress):
+            if not isinstance(campaign, dict):
+                continue
+            for group in _as_list(campaign.get("rewardGroups")):
+                if (
+                    _has_id(group) and isinstance(group.get("track"), str) and group["track"]
+                    and isinstance(group.get("lane"), str) and group["lane"]
+                ):
+                    lanes[group["id"]] = (group["track"], group["lane"])
+        return lanes
+
+    async def _select_lanes(self, campaigns: list[RewardCampaign]) -> list[RewardCampaign]:
+        """Select one lane per track among these campaigns; drop the ones left unselected.
+
+        Twitch only counts the selected lane, so an unselected one would look uncredited.
+        The lane that is already selected stays while its campaign can earn; otherwise the
+        campaign that ends first gets it. If selecting fails, nothing is dropped.
+        """
+        by_track: dict[str, list[tuple[RewardCampaign, str]]] = {}
+        for campaign in campaigns:
+            lane = self._reward_lanes.get(next(iter(campaign.timed_drops)))
+            if lane is not None:
+                by_track.setdefault(lane[0], []).append((campaign, lane[1]))
+        if not by_track:
+            return campaigns
+        dropped: set[str] = set()
+        for track, entries in by_track.items():
+            try:
+                if track not in self._selected_lanes:
+                    reply = await self._twitch.gql_request(
+                        GQL_OPERATIONS["TrackSelections"].with_variables({"tracks": [track]})
+                    )
+                    for selection in _as_list(reply["data"]["trackSelections"]):
+                        if isinstance(selection, dict) and selection.get("track") == track:
+                            self._selected_lanes[track] = selection.get("lane")
+                selected = self._selected_lanes.get(track)
+                chosen = next((e for e in entries if e[1] == selected), None)
+                if chosen is None:
+                    chosen = min(entries, key=lambda e: e[0].ends_at)
+                    reply = await self._twitch.gql_request(
+                        GQL_OPERATIONS["SetTrackSelection"].with_variables(
+                            {"input": {"track": track, "lane": chosen[1]}}
+                        )
+                    )
+                    if reply["data"]["setTrackSelection"].get("error") is not None:
+                        raise ValueError(reply["data"]["setTrackSelection"]["error"])
+                    self._selected_lanes[track] = chosen[1]
+                    drop = next(iter(chosen[0].drops))
+                    reward = drop.benefits[0].name if drop.benefits else drop.name
+                    logger.info('Selected the "%s" badge to evolve (%s)', reward, chosen[0].name)
+            except ExitRequest:
+                raise
+            except (*REWARD_ERRORS, KeyError, TypeError, ValueError, AttributeError) as exc:
+                logger.warning("Could not select the badge to evolve: %s", exc)
+                self._selected_lanes.pop(track, None)
+                continue
+            dropped.update(c.id for c, _ in entries if c is not chosen[0])
+        return [c for c in campaigns if c.id not in dropped]
+
+    @staticmethod
     def _parse_completed_reward_campaigns(response: JsonType) -> set[str]:
         """Return the IDs of reward campaigns Twitch lists with status COMPLETED."""
         completed = response["data"]["currentUser"]["inventory"]["completedRewardCampaigns"]
@@ -298,15 +368,21 @@ class InventoryService:
         # Bound optional queries concurrently and drain all siblings on failure or exit.
         tasks = (
             asyncio.create_task(self._fetch_reward_hints()),
+            asyncio.create_task(self._optional_reward_query(
+                REWARD_LANES_QUERY, self._parse_reward_lanes, {},
+                "Badge lanes are unavailable; evolving badges are not selected",
+            )),
             asyncio.create_task(self._fetch_completed_reward_campaigns()),
             asyncio.create_task(self._load_reward_artwork(catalog, started)),
         )
         try:
-            (windows, badges), completed, _artwork = await asyncio.gather(*tasks)
+            (windows, badges), lanes, completed, _artwork = await asyncio.gather(*tasks)
         finally:
             for task in tasks:
                 task.cancel()
             await asyncio.gather(*tasks, return_exceptions=True)
+        self._reward_lanes = lanes
+        self._selected_lanes.clear()  # the viewer may have swapped badges on Twitch meanwhile
         logger.info(
             "Reward inventory: %d group readings, %d windows, %d badges, %d completed campaigns",
             len(progress), len(windows), len(badges), len(completed),
@@ -383,6 +459,7 @@ class InventoryService:
         is_current is checked after the request: a reply for a channel that is no longer
         the watched one is dropped without applying (and without a fallback).
         """
+        campaigns = await self._select_lanes(campaigns)
         revisions = {campaign.id: campaign.progress_revision for campaign in campaigns}
         try:
             progress, _campaign_ids = await asyncio.wait_for(

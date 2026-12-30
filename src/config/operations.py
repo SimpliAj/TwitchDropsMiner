@@ -76,6 +76,21 @@ query RewardCampaignHints {
 }
 """
 
+# Evolving badges (Pokémon) share one progression track per brand: Twitch only counts the lane
+# (evolution line) selected on that track. Only lanes the viewer can pick are in progress.
+# Its own query, like the hints, so a rejection only loses the lane selection.
+REWARD_LANES_QUERY = """
+query RewardCampaignLanes {
+    currentUser {
+        inventory {
+            viewerRewardDropCampaignsInProgress {
+                rewardGroups { id track lane }
+            }
+        }
+    }
+}
+"""
+
 # After the final grant Twitch drops a campaign from viewerRewardDropCampaignsInProgress and
 # lists it here with status COMPLETED (live probe; no other status seen). Its own query, like
 # the hints, so a rejection only loses this list.
@@ -111,6 +126,25 @@ GQL_OPERATIONS: dict[str, GQLOperation] = {
         },
     ),
     # can be used to claim a drop
+    # the lane (evolution line) selected on a badge progression track, see REWARD_LANES_QUERY
+    "TrackSelections": GQLOperation(
+        "ProgressionTrackSelections",
+        "922b80c42ea781ec921143107d8994e32f0011e5792bfe28a7bc9fda09dfb31d",
+        variables={
+            "tracks": ...,  # list of track ids
+        },
+    ),
+    # what Twitch's "Swap" in the chat's Drops & More panel sends
+    "SetTrackSelection": GQLOperation(
+        "SetProgressionTrackSelection",
+        "adb060ddf31d31f41108a91965d0b79316b536645f9b3df337240d6d8bcef4ac",
+        variables={
+            "input": {
+                "track": ...,  # track id
+                "lane": ...,  # lane id
+            },
+        },
+    ),
     "ClaimDrop": GQLOperation(
         "DropsPage_ClaimDropRewards",
         "a455deea71bdc9015b78eb49f4acfbce8baa7ccbedd28e549bb025bd0f751930",
