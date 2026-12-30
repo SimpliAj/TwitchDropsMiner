@@ -6584,6 +6584,12 @@ function showCampaignDropsModal(campaignId, onlyRemaining) {
                 badge.style.background = 'rgba(255,159,28,0.2)';
                 badge.style.color = '#C86A00';
                 badge.textContent = (cm.badge_uncredited || "Twitch isn't counting — next try {time}").replace('{time}', when);
+            } else if (drop.starts_at && new Date(drop.starts_at) > new Date()) {
+                // a reward round Twitch only opens later (daily windows), not mineable yet
+                const when = new Date(drop.starts_at).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' });
+                badge.style.background = 'rgba(160,160,180,0.18)';
+                badge.style.color = 'var(--ink-dim)';
+                badge.textContent = (cm.badge_next_round || 'Opens {time}').replace('{time}', when);
             } else if (drop.waiting_for_claim) {
                 badge.style.background = 'rgba(160,160,180,0.18)';
                 badge.style.color = 'var(--ink-dim)';

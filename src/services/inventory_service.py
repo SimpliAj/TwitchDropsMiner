@@ -18,7 +18,7 @@ import aiohttp
 from dateutil.parser import isoparse
 
 from src.api import GQLClient
-from src.config import GQL_OPERATIONS
+from src.config import GQL_OPERATIONS, SETTINGS_PATH
 from src.config.constants import GQLRawQuery
 from src.config.operations import (
     REWARD_ARTWORK_QUERY,
@@ -316,6 +316,8 @@ class InventoryService:
             # Another account must not inherit grants, stale readings or holds.
             self._reward_ledger.reset()
         self._reward_user = user_id
+        if self._reward_ledger.holds_user != user_id:
+            self._reward_ledger.load_holds(SETTINGS_PATH.parent / "reward_holds.json", user_id)
         campaigns: list[RewardCampaign] = []
         build_campaign = partial(
             RewardCampaign.from_reward_campaign, self._twitch, progress_by_group=progress,
@@ -367,6 +369,7 @@ class InventoryService:
             # errors, timeouts and exit requests belong to the caller.
             except (KeyError, TypeError, ValueError, AttributeError):
                 logger.warning("Skipping a broken Open Reward Campaign")
+        self._reward_ledger.save_holds()  # building may have dropped holds Twitch moved past
         return campaigns
 
     async def refresh_reward_progress(

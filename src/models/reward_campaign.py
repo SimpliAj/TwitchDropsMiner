@@ -5,6 +5,7 @@ import logging
 from collections import deque
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
 
@@ -15,6 +16,7 @@ from src.exceptions import ExitRequest, LoginException, RequestException
 from src.models.campaign import DropsCampaign
 from src.models.drop import TimedDrop
 from src.services.drop_history import announce_reward_grant, record_reward_grant
+from src.utils.json_utils import json_load, json_save
 
 
 if TYPE_CHECKING:
@@ -132,6 +134,43 @@ class RewardLedger:
     )
     # Holds in a row per group with no credit in between (reset when Twitch credits progress).
     uncredited_strikes: dict[str, int] = field(default_factory=dict)
+    # Where uncredited/uncredited_strikes survive a restart, and whose they are.
+    holds_path: Path | None = None
+    holds_user: str | int | None = None
+
+    def load_holds(self, path: Path, user: str | int) -> None:
+        """Restore the holds saved for this account, so a restart doesn't retry them at once."""
+        self.holds_path, self.holds_user = path, user
+        data = json_load(path, {}, merge=False)
+        if not isinstance(data, dict) or data.get("user") != user:
+            return
+        now = datetime.now(timezone.utc)
+        for gid, entry in (data.get("uncredited") or {}).items():
+            try:
+                signature, until, held = entry
+                until = isoparse(until)
+            except (TypeError, ValueError):
+                continue
+            if until > now and isinstance(signature, list):
+                self.uncredited.setdefault(gid, (tuple(signature), until, bool(held)))
+        for gid, strikes in (data.get("strikes") or {}).items():
+            if type(strikes) is int:
+                self.uncredited_strikes.setdefault(gid, strikes)
+
+    def save_holds(self) -> None:
+        if self.holds_path is None:
+            return
+        try:
+            json_save(self.holds_path, {
+                "user": self.holds_user,
+                "uncredited": {
+                    gid: [list(sig), until.isoformat(), held]
+                    for gid, (sig, until, held) in self.uncredited.items()
+                },
+                "strikes": self.uncredited_strikes,
+            })
+        except OSError as exc:
+            logger.warning("Could not save reward holds: %s", exc)
 
     def reset(self) -> None:
         """Forget everything (a different account is signed in); campaigns share this object."""
@@ -611,6 +650,7 @@ class RewardCampaign(DropsCampaign):
             return
         if entry is None:
             ledger[drop.id] = (signature, now + UNCREDITED_RETRY, False)
+            self._ledger.save_holds()
             return
         if entry[2]:
             return
@@ -630,6 +670,7 @@ class RewardCampaign(DropsCampaign):
             del ledger[gid]
         ledger[drop.id] = (signature, retry_at, True)
         self._ledger.uncredited_strikes[drop.id] = strikes
+        self._ledger.save_holds()
         logger.info(
             'Twitch did not credit "%s" in two attempts of %d minutes; retrying after %s',
             self.name, MAX_EXTRA_MINUTES, retry_at.astimezone().strftime("%Y-%m-%d %H:%M"),

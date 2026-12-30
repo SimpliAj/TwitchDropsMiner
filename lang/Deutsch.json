@@ -647,6 +647,7 @@
       "manual_claim_header": "⚠ Manuell einzulösen ({n})",
       "manual_claim_hint": "Twitch verlangt eine Prüfung, die dieser Miner nicht bestehen kann — löse diese Drops selbst ein",
       "badge_uncredited": "Twitch zählt nicht mit — nächster Versuch {time}",
+      "badge_next_round": "Öffnet {time}",
       "badge_claim_held": "Auf Twitch einlösen",
       "badge_claim_held_title": "Automatisches Einlösen ist für diesen Drop aus — löse ihn in deinem Twitch-Drops-Inventar ein",
       "manual_claim_button": "Twitch-Inventar öffnen",

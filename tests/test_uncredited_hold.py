@@ -214,3 +214,29 @@ def test_claim_on_its_way_keeps_a_drop_chain_earnable():
         assert not campaign.claim_opens_next_drop  # a held claim won't open B by itself
     a.is_claimed = True
     assert not campaign.claim_opens_next_drop and campaign.can_earn_within(next_hour)
+
+
+def test_reward_holds_survive_a_restart(tmp_path):
+    from datetime import datetime, timedelta, timezone
+
+    from src.models.reward_campaign import RewardLedger
+
+    path = tmp_path / "reward_holds.json"
+    now = datetime.now(timezone.utc)
+    ledger = RewardLedger()
+    ledger.load_holds(path, "u1")
+    ledger.uncredited["held"] = (("IN_PROGRESS", 0, 0, None), now + timedelta(hours=6), True)
+    ledger.uncredited["over"] = (("IN_PROGRESS", 0, 0, None), now - timedelta(minutes=1), True)
+    ledger.uncredited_strikes["held"] = 2
+    ledger.save_holds()
+
+    restarted = RewardLedger()
+    restarted.load_holds(path, "u1")
+    assert set(restarted.uncredited) == {"held"}
+    assert restarted.uncredited["held"][0] == ("IN_PROGRESS", 0, 0, None)
+    assert restarted.uncredited["held"][2] is True
+    assert restarted.uncredited_strikes == {"held": 2}
+
+    other = RewardLedger()
+    other.load_holds(path, "u2")  # another account must not inherit the holds
+    assert other.uncredited == {} and other.uncredited_strikes == {}
